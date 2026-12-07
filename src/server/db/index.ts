@@ -12,7 +12,7 @@ function connect() {
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
   const conn = globalForDb.conn ?? postgres(env.DATABASE_URL);
   if (env.NODE_ENV !== "production") globalForDb.conn = conn;
-  return drizzle(conn, { schema });
+  return drizzle(conn, { schema, casing: "snake_case" });
 }
 
 let instance: ReturnType<typeof connect> | undefined;
