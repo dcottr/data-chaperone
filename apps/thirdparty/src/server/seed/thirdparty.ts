@@ -2,52 +2,40 @@ import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 
 import { getDb } from "~/server/db";
 import { thirdpartyCalendar, thirdpartyConnection } from "~/server/db/schema";
-
-type ServiceAccount = {
-  clientEmail: string;
-  keyId: string;
-  privateKey: string;
-};
-
-/** What the fake Google seed returns (`seedGoogle()`), or the parts we use. */
-export type GoogleSeedOutput = {
-  serviceAccounts: { direct: ServiceAccount; chaperone?: ServiceAccount };
-};
+import { type ParsedKeyFile } from "~/server/thirdparty/key-file";
 
 /**
  * Seeds the integrator ("Zynq"): the rooms and people it manages at Hooli, and
  * two connections that differ only in API root and key file.
  *
- * The apps share no code or database, so the direct connection's credential
- * arrives as data: `googleOut` from the fake Google seed, or a key file the
- * CLI reads. Without one, the direct connection gets a placeholder key, which
- * the fake Google will reject at the token step.
+ * Like the real thing, the direct connection's credential is a key file the
+ * customer's admin downloaded (here from the fake Google's control panel) and
+ * handed over. Without one, it gets a placeholder key that the fake Google
+ * rejects at the token step, as the via-Chaperone one does until Chaperone
+ * issues real keys.
  */
-export async function seedThirdparty(googleOut?: GoogleSeedOutput) {
+export async function seedThirdparty(directKeyFile?: ParsedKeyFile) {
   const db = getDb();
   const googleUrl = baseUrl("GOOGLE_URL", "google", 3001);
   const chaperoneUrl = baseUrl("CHAPERONE_URL", "", 3000);
 
-  const direct = googleOut?.serviceAccounts.direct ?? {
-    ...placeholderKey(),
-    clientEmail: "zynq-direct@hooli-prod.iam.gserviceaccount.com",
-  };
   const connections = [
     {
       name: "Hooli (direct)",
       apiRoot: `${googleUrl}/`,
-      keyFile: keyFile(direct, `${googleUrl}/token`),
+      keyFile:
+        directKeyFile ??
+        placeholderKeyFile(
+          "zynq-direct@hooli-prod.iam.gserviceaccount.com",
+          `${googleUrl}/token`,
+        ),
       actAs: DEFAULT_ACT_AS,
     },
     {
-      // Chaperone will issue the real key file; this one is a placeholder.
       name: "Hooli (via Chaperone)",
       apiRoot: `${chaperoneUrl}/`,
-      keyFile: keyFile(
-        {
-          ...placeholderKey(),
-          clientEmail: "zynq@hooli-chaperone.iam.gserviceaccount.com",
-        },
+      keyFile: placeholderKeyFile(
+        "zynq@hooli-chaperone.iam.gserviceaccount.com",
         `${chaperoneUrl}/token`,
       ),
       actAs: DEFAULT_ACT_AS,
@@ -68,7 +56,7 @@ export async function seedThirdparty(googleOut?: GoogleSeedOutput) {
       tokenUri: c.keyFile.token_uri,
       clientEmail: c.keyFile.client_email,
     })),
-    directKey: googleOut ? "provided" : "placeholder",
+    directKey: directKeyFile ? "from key file" : "placeholder",
     calendars: CALENDARS.length,
   };
 }
@@ -120,23 +108,19 @@ const CALENDARS: (typeof thirdpartyCalendar.$inferInsert)[] = [
   })),
 ];
 
-function placeholderKey() {
+/** A key file in Google's format with a freshly generated, unregistered key. */
+function placeholderKeyFile(clientEmail: string, tokenUri: string) {
   const { privateKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     privateKeyEncoding: { type: "pkcs8", format: "pem" },
     publicKeyEncoding: { type: "spki", format: "pem" },
   });
-  return { keyId: randomBytes(20).toString("hex"), privateKey };
-}
-
-/** A key file in Google's service-account JSON format. */
-function keyFile(account: ServiceAccount, tokenUri: string) {
   return {
-    type: "service_account",
-    project_id: "zynq-integration",
-    private_key_id: account.keyId,
-    private_key: account.privateKey,
-    client_email: account.clientEmail,
+    type: "service_account" as const,
+    project_id: "placeholder",
+    private_key_id: randomBytes(20).toString("hex"),
+    private_key: privateKey,
+    client_email: clientEmail,
     client_id: BigInt(`0x${randomBytes(8).toString("hex")}`).toString(),
     auth_uri: "https://accounts.google.com/o/oauth2/auth",
     token_uri: tokenUri,
