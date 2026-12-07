@@ -4,6 +4,11 @@ import { api } from "~/trpc/react";
 
 const LATENCIES = [0, 250, 1000, 3000];
 const ERROR_RATES = [0, 0.1, 0.5, 1];
+const ERROR_KINDS = [
+  { value: "none", label: "None" },
+  { value: "backendError", label: "500 backendError" },
+  { value: "rateLimitExceeded", label: "429 rateLimitExceeded" },
+] as const;
 
 export function SimPanel() {
   const utils = api.useUtils();
@@ -44,37 +49,36 @@ export function SimPanel() {
         </div>
       </div>
       <div className="space-y-1.5">
+        <div className="text-stone-500">Error returned</div>
+        <div className="flex flex-wrap gap-1.5">
+          {ERROR_KINDS.map((k) => (
+            <button
+              key={k.value}
+              type="button"
+              className={option(c.errorKind === k.value)}
+              onClick={() => set.mutate({ errorKind: k.value })}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        className={`space-y-1.5 ${c.errorKind === "none" ? "opacity-40" : ""}`}
+      >
         <div className="text-stone-500">Calendar API error rate</div>
         <div className="flex flex-wrap gap-1.5">
           {ERROR_RATES.map((r) => (
             <button
               key={r}
               type="button"
+              disabled={c.errorKind === "none"}
               className={option(c.errorRate === r)}
               onClick={() => set.mutate({ errorRate: r })}
             >
               {r === 0 ? "None" : `${r * 100}%`}
             </button>
           ))}
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <div className="text-stone-500">Error returned</div>
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            className={option(c.errorKind === "backendError")}
-            onClick={() => set.mutate({ errorKind: "backendError" })}
-          >
-            500 backendError
-          </button>
-          <button
-            type="button"
-            className={option(c.errorKind === "rateLimitExceeded")}
-            onClick={() => set.mutate({ errorKind: "rateLimitExceeded" })}
-          >
-            429 rateLimitExceeded
-          </button>
         </div>
       </div>
       <p className="text-xs text-stone-400">

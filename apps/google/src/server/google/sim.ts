@@ -10,9 +10,10 @@ export const simConfigSchema = z.object({
   latencyMs: z.number().int().min(0).max(10_000).default(0),
   /** Share of authenticated Calendar API calls that fail (0–1). */
   errorRate: z.number().min(0).max(1).default(0),
+  /** Which error to inject; "none" turns injection off. */
   errorKind: z
-    .enum(["backendError", "rateLimitExceeded"])
-    .default("backendError"),
+    .enum(["none", "backendError", "rateLimitExceeded"])
+    .default("none"),
 });
 export type SimConfig = z.infer<typeof simConfigSchema>;
 
@@ -104,5 +105,9 @@ export async function handleLogged(
 
 /** Decide whether this call should fail on purpose. */
 export function shouldInjectError(config: SimConfig) {
-  return config.errorRate > 0 && Math.random() < config.errorRate;
+  return (
+    config.errorKind !== "none" &&
+    config.errorRate > 0 &&
+    Math.random() < config.errorRate
+  );
 }
