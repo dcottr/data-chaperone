@@ -1,13 +1,16 @@
 import { jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 
 /**
- * How Zynq connects to a customer's Google data. The domain swap is
- * `apiRoot` + `keyFile` and nothing else: Zynq's code is identical for both.
+ * The simulated third-party integrator (the demo seeds one called "Zynq").
+ *
+ * How the integrator connects to a customer's Google data. The domain swap is
+ * `apiRoot` + `keyFile` and nothing else: the integrator's code is identical
+ * for both paths.
  *
  * Seeded with two rows, `Hooli (via Chaperone)` and `Hooli (direct)`, so the
  * same call can be shown through both paths side by side.
  */
-export const zynqConnection = pgTable("zynq_connection", {
+export const thirdpartyConnection = pgTable("thirdparty_connection", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
   /** e.g. `https://…/chaperone/` vs `https://…/google/`. */

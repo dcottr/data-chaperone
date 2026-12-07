@@ -1,20 +1,25 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
-  index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
-  primaryKey,
-  serial,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import type { Action, Condition } from "~/server/chaperone/rule-types";
+
 /**
  * The middleware the customer owns.
+ *
+ * Not stored here on purpose:
+ * - Request traces and their breadcrumbs go to a log store through a trace
+ *   sink, not to Postgres. Only alert state lives here.
+ * - The upstream response cache is in memory for now (see
+ *   `src/server/chaperone/cache.ts`).
  */
 
 export const chaperoneAdminUser = pgTable("chaperone_admin_user", {
@@ -64,23 +69,18 @@ export const chaperoneAccessToken = pgTable("chaperone_access_token", {
   expiresAt: timestamp({ withTimezone: true }).notNull(),
 });
 
-/** Lists Hooli maintains (e.g. "Execs", "In-office SF"); no Directory API. */
-export const chaperoneGroup = pgTable("chaperone_group", {
-  id: uuid().primaryKey().defaultRandom(),
-  name: text().notNull().unique(),
-  description: text(),
+/**
+ * Every policy is a hook. Custom hooks live in the repo and register by id;
+ * the built-in `rules` hook evaluates `chaperone_rule`. This table only
+ * stores whether each hook is on, its order and its UI-editable config.
+ */
+export const chaperoneHookSetting = pgTable("chaperone_hook_setting", {
+  hookId: text().primaryKey(),
+  enabled: boolean().notNull().default(false),
+  /** Lower runs first; the first deny wins. */
+  priority: integer().notNull(),
+  config: jsonb().$type<Record<string, unknown>>().notNull().default({}),
 });
-
-export const chaperoneGroupMember = pgTable(
-  "chaperone_group_member",
-  {
-    groupId: uuid()
-      .notNull()
-      .references(() => chaperoneGroup.id, { onDelete: "cascade" }),
-    email: text().notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.groupId, t.email] })],
-);
 
 /**
  * `token` rules run at the token endpoint (e.g. refuse to impersonate the
@@ -93,136 +93,54 @@ export const chaperonePhase = pgEnum("chaperone_phase", [
 ]);
 
 /**
- * A rule built in the UI. Compiles to the same hook interface as code hooks.
- * `match`, `condition` and `action` are validated with zod in code.
+ * A rule built in the UI, evaluated by the built-in `rules` hook.
+ * Shapes are in `src/server/chaperone/rule-types.ts`.
  */
 export const chaperoneRule = pgTable("chaperone_rule", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
   enabled: boolean().notNull().default(true),
-  /** Lower runs first; the first deny wins. Shared ordering with hooks. */
+  /** Order within the `rules` hook; lower runs first, first deny wins. */
   priority: integer().notNull(),
   phase: chaperonePhase().notNull(),
-  /** `{ operations: ["events.list"], clients: [...], calendars: [...] }` */
-  match: jsonb().$type<Record<string, unknown>>().notNull(),
-  /** Small expression tree, e.g. `{ "organizer.inGroup": "Execs" }`. */
-  condition: jsonb().$type<Record<string, unknown>>(),
-  /** `{type:"deny",reason}` | `{type:"drop"}` | `{type:"scrub",fields,replacement}` */
-  action: jsonb().$type<Record<string, unknown>>().notNull(),
+  /** AND / OR / NOT expression; null matches everything in the phase. */
+  condition: jsonb().$type<Condition>(),
+  action: jsonb().$type<Action>().notNull(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
 /**
- * Code hooks live in the repo and register by id; this only stores whether
- * each one is on, its order and its UI-editable config.
+ * Single-row settings. `policyVersion` is bumped only when an admin chooses
+ * to publish; traces record it, and a bump invalidates outstanding sync and
+ * page tokens so third parties resync under the new policy.
  */
-export const chaperoneHookSetting = pgTable("chaperone_hook_setting", {
-  hookId: text().primaryKey(),
-  enabled: boolean().notNull().default(false),
-  priority: integer().notNull(),
-  config: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+export const chaperoneSettings = pgTable("chaperone_settings", {
+  id: integer().primaryKey().default(1),
+  policyVersion: integer().notNull().default(1),
+  publishedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
+export const chaperoneAlertStatus = pgEnum("chaperone_alert_status", [
+  "open",
+  "acknowledged",
+  "resolved",
+]);
+
 /**
- * Every change to rules, hooks or groups writes a version. Gives one-click
- * revert, "which policy applied to this trace", and later sync-token
- * invalidation.
+ * Anomalies raised from the trace stream (call-rate spikes, deny-ratio spikes,
+ * a client touching calendars it never touched before). The traces stay in
+ * the log store; this only holds alert state an admin can act on.
  */
-export const chaperonePolicyVersion = pgTable("chaperone_policy_version", {
-  id: serial().primaryKey(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  createdBy: uuid().references(() => chaperoneAdminUser.id, {
+export const chaperoneAlert = pgTable("chaperone_alert", {
+  id: uuid().primaryKey().defaultRandom(),
+  kind: text().notNull(),
+  status: chaperoneAlertStatus().notNull().default("open"),
+  summary: text().notNull(),
+  clientId: uuid().references(() => chaperoneClient.id, {
     onDelete: "set null",
   }),
-  note: text(),
-  /** Rules, hook settings and groups as they were at this version. */
-  snapshot: jsonb().$type<Record<string, unknown>>().notNull(),
-});
-
-export const chaperoneDecision = pgEnum("chaperone_decision", [
-  "allowed",
-  "modified",
-  "denied",
-  "error",
-]);
-
-/**
- * One row per request a client makes to Chaperone; the dashboard reads this.
- * Anomalies are computed from it on read, so they have no table yet.
- */
-export const chaperoneTrace = pgTable(
-  "chaperone_trace",
-  {
-    /** ULID; returned to the client as `X-Chaperone-Trace`. */
-    id: text().primaryKey(),
-    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    /** Null when auth failed. */
-    clientId: uuid().references(() => chaperoneClient.id, {
-      onDelete: "set null",
-    }),
-    subject: text(),
-    /** `events.list`, `token`, `unknown`. */
-    operation: text().notNull(),
-    method: text().notNull(),
-    path: text().notNull(),
-    query: jsonb().$type<Record<string, unknown>>(),
-    status: integer().notNull(),
-    decision: chaperoneDecision().notNull(),
-    policyVersion: integer()
-      .notNull()
-      .references(() => chaperonePolicyVersion.id),
-    latencyMs: integer().notNull(),
-    upstreamCalls: integer().notNull().default(0),
-    cacheHits: integer().notNull().default(0),
-    /** Events Google returned / the client received / had fields scrubbed. */
-    itemsIn: integer(),
-    itemsOut: integer(),
-    itemsScrubbed: integer(),
-    /** Rule or hook id that denied the request. */
-    denyRule: text(),
-  },
-  (t) => [
-    index("chaperone_trace_at_idx").on(t.at.desc()),
-    index("chaperone_trace_client_at_idx").on(t.clientId, t.at),
-    index("chaperone_trace_operation_at_idx").on(t.operation, t.at),
-    index("chaperone_trace_decision_at_idx").on(t.decision, t.at),
-  ],
-);
-
-export const chaperoneStepKind = pgEnum("chaperone_step_kind", [
-  "parse",
-  "rule",
-  "hook",
-  "upstream",
-  "cache",
-  "transform",
-]);
-
-/** The breadcrumbs behind one trace. */
-export const chaperoneTraceStep = pgTable(
-  "chaperone_trace_step",
-  {
-    traceId: text()
-      .notNull()
-      .references(() => chaperoneTrace.id, { onDelete: "cascade" }),
-    seq: integer().notNull(),
-    kind: chaperoneStepKind().notNull(),
-    /** Rule or hook id, or upstream path. */
-    ref: text(),
-    /** `pass`, `deny`, `drop`, `scrub`, `hit`, `miss`, … */
-    outcome: text().notNull(),
-    /** e.g. which event ids were dropped, which fields scrubbed. */
-    detail: jsonb().$type<Record<string, unknown>>(),
-    durationMs: integer().notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.traceId, t.seq] })],
-);
-
-/** Postgres is enough for the demo; swap for Redis/KV if needed. */
-export const chaperoneCacheEntry = pgTable("chaperone_cache_entry", {
-  /** Upstream method + URL + subject. */
-  key: text().primaryKey(),
-  body: jsonb().notNull(),
-  etag: text(),
-  expiresAt: timestamp({ withTimezone: true }).notNull(),
+  /** Query in the log store that reproduces the evidence. */
+  traceQuery: text(),
+  firstSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });

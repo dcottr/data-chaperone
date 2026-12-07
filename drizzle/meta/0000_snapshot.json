@@ -1,5 +1,5 @@
 {
-  "id": "594c2fed-2632-4279-aa0c-8acf6301d80c",
+  "id": "5fc96c5f-bb5e-400c-9798-fd4dbc14d55b",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -474,37 +474,80 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.chaperone_cache_entry": {
-      "name": "chaperone_cache_entry",
+    "public.chaperone_alert": {
+      "name": "chaperone_alert",
       "schema": "",
       "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
+        "id": {
+          "name": "id",
+          "type": "uuid",
           "primaryKey": true,
-          "notNull": true
+          "notNull": true,
+          "default": "gen_random_uuid()"
         },
-        "body": {
-          "name": "body",
-          "type": "jsonb",
+        "kind": {
+          "name": "kind",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "etag": {
-          "name": "etag",
+        "status": {
+          "name": "status",
+          "type": "chaperone_alert_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_id": {
+          "name": "client_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trace_query": {
+          "name": "trace_query",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "expires_at": {
-          "name": "expires_at",
+        "first_seen_at": {
+          "name": "first_seen_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "chaperone_alert_client_id_chaperone_client_id_fk": {
+          "name": "chaperone_alert_client_id_chaperone_client_id_fk",
+          "tableFrom": "chaperone_alert",
+          "tableTo": "chaperone_client",
+          "columnsFrom": [
+            "client_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -585,93 +628,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.chaperone_group": {
-      "name": "chaperone_group",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "chaperone_group_name_unique": {
-          "name": "chaperone_group_name_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "name"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.chaperone_group_member": {
-      "name": "chaperone_group_member",
-      "schema": "",
-      "columns": {
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "chaperone_group_member_group_id_chaperone_group_id_fk": {
-          "name": "chaperone_group_member_group_id_chaperone_group_id_fk",
-          "tableFrom": "chaperone_group_member",
-          "tableTo": "chaperone_group",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "chaperone_group_member_group_id_email_pk": {
-          "name": "chaperone_group_member_group_id_email_pk",
-          "columns": [
-            "group_id",
-            "email"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.chaperone_hook_setting": {
       "name": "chaperone_hook_setting",
       "schema": "",
@@ -705,64 +661,6 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.chaperone_policy_version": {
-      "name": "chaperone_policy_version",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "snapshot": {
-          "name": "snapshot",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "chaperone_policy_version_created_by_chaperone_admin_user_id_fk": {
-          "name": "chaperone_policy_version_created_by_chaperone_admin_user_id_fk",
-          "tableFrom": "chaperone_policy_version",
-          "tableTo": "chaperone_admin_user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -806,12 +704,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "match": {
-          "name": "match",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
         "condition": {
           "name": "condition",
           "type": "jsonb",
@@ -840,317 +732,42 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.chaperone_trace": {
-      "name": "chaperone_trace",
+    "public.chaperone_settings": {
+      "name": "chaperone_settings",
       "schema": "",
       "columns": {
         "id": {
           "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "operation": {
-          "name": "operation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "method": {
-          "name": "method",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "path": {
-          "name": "path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "query": {
-          "name": "query",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decision": {
-          "name": "decision",
-          "type": "chaperone_decision",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
         },
         "policy_version": {
           "name": "policy_version",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": 1
         },
-        "latency_ms": {
-          "name": "latency_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "upstream_calls": {
-          "name": "upstream_calls",
-          "type": "integer",
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
-          "default": 0
-        },
-        "cache_hits": {
-          "name": "cache_hits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "items_in": {
-          "name": "items_in",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "items_out": {
-          "name": "items_out",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "items_scrubbed": {
-          "name": "items_scrubbed",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deny_rule": {
-          "name": "deny_rule",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
+          "default": "now()"
         }
       },
-      "indexes": {
-        "chaperone_trace_at_idx": {
-          "name": "chaperone_trace_at_idx",
-          "columns": [
-            {
-              "expression": "at",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "chaperone_trace_client_at_idx": {
-          "name": "chaperone_trace_client_at_idx",
-          "columns": [
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "chaperone_trace_operation_at_idx": {
-          "name": "chaperone_trace_operation_at_idx",
-          "columns": [
-            {
-              "expression": "operation",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "chaperone_trace_decision_at_idx": {
-          "name": "chaperone_trace_decision_at_idx",
-          "columns": [
-            {
-              "expression": "decision",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "chaperone_trace_client_id_chaperone_client_id_fk": {
-          "name": "chaperone_trace_client_id_chaperone_client_id_fk",
-          "tableFrom": "chaperone_trace",
-          "tableTo": "chaperone_client",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "chaperone_trace_policy_version_chaperone_policy_version_id_fk": {
-          "name": "chaperone_trace_policy_version_chaperone_policy_version_id_fk",
-          "tableFrom": "chaperone_trace",
-          "tableTo": "chaperone_policy_version",
-          "columnsFrom": [
-            "policy_version"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.chaperone_trace_step": {
-      "name": "chaperone_trace_step",
-      "schema": "",
-      "columns": {
-        "trace_id": {
-          "name": "trace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "chaperone_step_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ref": {
-          "name": "ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "detail": {
-          "name": "detail",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "duration_ms": {
-          "name": "duration_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "chaperone_trace_step_trace_id_chaperone_trace_id_fk": {
-          "name": "chaperone_trace_step_trace_id_chaperone_trace_id_fk",
-          "tableFrom": "chaperone_trace_step",
-          "tableTo": "chaperone_trace",
-          "columnsFrom": [
-            "trace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "chaperone_trace_step_trace_id_seq_pk": {
-          "name": "chaperone_trace_step_trace_id_seq_pk",
-          "columns": [
-            "trace_id",
-            "seq"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.zynq_connection": {
-      "name": "zynq_connection",
+    "public.thirdparty_connection": {
+      "name": "thirdparty_connection",
       "schema": "",
       "columns": {
         "id": {
@@ -1203,22 +820,21 @@
         "resource"
       ]
     },
+    "public.chaperone_alert_status": {
+      "name": "chaperone_alert_status",
+      "schema": "public",
+      "values": [
+        "open",
+        "acknowledged",
+        "resolved"
+      ]
+    },
     "public.chaperone_client_status": {
       "name": "chaperone_client_status",
       "schema": "public",
       "values": [
         "active",
         "suspended"
-      ]
-    },
-    "public.chaperone_decision": {
-      "name": "chaperone_decision",
-      "schema": "public",
-      "values": [
-        "allowed",
-        "modified",
-        "denied",
-        "error"
       ]
     },
     "public.chaperone_phase": {
@@ -1228,18 +844,6 @@
         "token",
         "request",
         "event"
-      ]
-    },
-    "public.chaperone_step_kind": {
-      "name": "chaperone_step_kind",
-      "schema": "public",
-      "values": [
-        "parse",
-        "rule",
-        "hook",
-        "upstream",
-        "cache",
-        "transform"
       ]
     }
   },

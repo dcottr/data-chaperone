@@ -57,7 +57,7 @@ export const googleEvent = pgTable(
 
 /**
  * Credentials Google trusts: Hooli's delegated credential that Chaperone uses,
- * and one for "Zynq connecting directly" so the demo can compare both paths.
+ * and one for the integrator connecting directly so the demo can compare both paths.
  * Google only keeps the public key.
  */
 export const googleServiceAccount = pgTable("google_service_account", {
@@ -85,7 +85,7 @@ export const googleAccessToken = pgTable("google_access_token", {
 });
 
 /**
- * What Google itself saw. It proves Zynq only reached Google through
+ * What Google itself saw. It proves the integrator only reached Google through
  * Chaperone, and it gives the upstream call counts.
  */
 export const googleRequestLog = pgTable(
