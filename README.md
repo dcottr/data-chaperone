@@ -1,29 +1,80 @@
-# Create T3 App
+# Chaperone
 
-This is a [T3 Stack](https://create.t3.gg/) project bootstrapped with `create-t3-app`.
+A policy middleware for third-party access to Google Workspace data, starting with Google Calendar.
 
-## What's next? How do I make an app with this?
+Today a company that wants a third-party tool (a room-booking app, an AI assistant) to work across calendars has to grant broad access, often domain-wide delegation. Google gives no way to say "only in-office staff" or "never the execs' calendars". Chaperone sits between the third party and Google, and the company owns and runs it:
 
-We try to keep this project as simple as possible, so you can start with just the scaffolding we set up for you, and add additional things later when they become necessary.
+```
+third party  ──►  chaperone.hooli.com  ──►  googleapis.com
+(e.g. Zynq)       policy hooks, audit       Hooli's own credential
+```
 
-If you are not familiar with the different technologies used in this project, please refer to the respective docs. If you still are in the wind, please join our [Discord](https://t3.gg/discord) and ask for help.
+- **Drop-in compatible.** Chaperone serves the same endpoints as Google, so the third party changes only its API root and key file. Its code stays the same.
+- **The company keeps the powerful credential.** The third party gets a Chaperone-issued key in Google's service-account format. It never holds a Google credential.
+- **Every call goes through policy hooks.** Hooks can deny a call, drop events, or rewrite fields, for both reads and writes. The built-in `rules` hook runs the rules admins build in the UI, which combine AND/OR/NOT conditions with allow, deny, drop or transform actions. Custom hooks are TypeScript in this repo.
+- **Clear failures.** Denials return 403 in Google's own error format, with a trace ID and the reason, so a missing event can always be explained.
 
-- [Next.js](https://nextjs.org)
-- [NextAuth.js](https://next-auth.js.org)
-- [Prisma](https://prisma.io)
-- [Drizzle](https://orm.drizzle.team)
-- [Tailwind CSS](https://tailwindcss.com)
-- [tRPC](https://trpc.io)
+> **Status:** proof of concept. So far this is the scaffold plus the data model ([PR #1](https://github.com/dcottr/data-chaperone/pull/1)). The proxy, the fake Google and the demo UI aren't built yet.
 
-## Learn More
+## The demo
 
-To learn more about the [T3 Stack](https://create.t3.gg/), take a look at the following resources:
+Three separate apps, each deployed as its own Vercel project on its own domain, so the domain swap in the demo is real:
 
-- [Documentation](https://create.t3.gg/)
-- [Learn the T3 Stack](https://create.t3.gg/en/faq#what-learning-resources-are-currently-available) — Check out these awesome tutorials
+| System | What it is |
+| ------ | ---------- |
+| **Fake Google** | Calendar v3 and the OAuth token endpoint, with a control panel for seeded calendars, rooms, events and failure toggles |
+| **Chaperone** | The proxy, plus an admin dashboard for rules, hooks, traces, call volumes, cache and alerts |
+| **Third party** | A sample integrator (seeded as "Zynq") that calls Calendar through Chaperone or directly, for comparison |
 
-You can check out the [create-t3-app GitHub repository](https://github.com/t3-oss/create-t3-app) — your feedback and contributions are welcome!
+The first endpoint to be supported is `events.list`.
 
-## How do I deploy this?
+## Code layout
 
-Follow our deployment guides for [Vercel](https://create.t3.gg/en/deployment/vercel), [Netlify](https://create.t3.gg/en/deployment/netlify) and [Docker](https://create.t3.gg/en/deployment/docker) for more information.
+One repo, three independent apps. They share no code and no tables, and talk to each other only over HTTP, like the real systems would:
+
+```
+apps/google/       fake Google: Calendar v3, OAuth token endpoint, control panel
+apps/chaperone/    the middleware: proxy, hooks, rules, admin dashboard
+  src/server/chaperone/rule-types.ts   condition / action shapes for UI rules
+  src/server/chaperone/cache.ts        in-memory placeholder cache (TODO: Redis/KV)
+apps/thirdparty/   sample integrator (seeded as "Zynq")
+```
+
+Each app has its own `src/server/db/schema/`, its own `drizzle/` migrations and its own `DATABASE_URL`.
+
+Request traces go to a log store through a trace sink, not to Postgres. Only alert state lives in the database.
+
+## Stack
+
+Next.js (App Router, rendered in the browser) with tRPC, Drizzle and Tailwind, deployed on Vercel. Postgres is on Neon.
+
+## Development
+
+```bash
+pnpm install
+```
+
+Copy `.env.example` to `.env` in each app under `apps/`, then run all three (Chaperone on :3000, Google on :3001, third party on :3002):
+
+```bash
+pnpm dev
+```
+
+`DATABASE_URL` is optional until a page needs the database.
+
+- `pnpm check`: lint and typecheck every app
+- `pnpm db:generate` inside an app: generate a migration after changing its schema. Commit the result.
+- `pnpm db:migrate` inside an app: apply its migrations
+
+## Deployment
+
+Each app is its own Vercel project, with its root directory set to its folder:
+
+| App | Vercel project | Production |
+| --- | -------------- | ---------- |
+| Chaperone | `data-chaperone` | https://data-chaperone.vercel.app |
+| Fake Google | `data-chaperone-google` | https://data-chaperone-google.vercel.app |
+| Third party | `data-chaperone-thirdparty` | https://data-chaperone-thirdparty.vercel.app |
+
+- Merging to `main` deploys all three to production, and every branch gets previews.
+- Planned, not wired up yet: migrations applied during the Vercel build, and Neon database branches for previews only.

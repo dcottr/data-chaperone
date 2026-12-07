@@ -1,0 +1,63 @@
+{
+  "id": "ae06fd00-aff3-4c59-9dd3-201820d210a8",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.thirdparty_connection": {
+      "name": "thirdparty_connection",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "api_root": {
+          "name": "api_root",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_file": {
+          "name": "key_file",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "act_as": {
+          "name": "act_as",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
