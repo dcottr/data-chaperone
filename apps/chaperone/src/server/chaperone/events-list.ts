@@ -1,0 +1,180 @@
+import { createHash } from "node:crypto";
+
+import { authenticate } from "./client-auth";
+import { denialResponse } from "./deny";
+import { errors } from "./errors";
+import { baseContext, PolicyError, runEvent, runGate } from "./pipeline";
+import { loadPolicy } from "./policy";
+import { Trace } from "./trace";
+import { upstreamGet, UpstreamError } from "./upstream";
+
+/**
+ * Parameters Chaperone forwards to Google as-is. Everything else is refused
+ * until it is handled safely: `q` and the extended-property filters search
+ * raw data (a hit leaks even if scrubbed), and `fields` / `maxAttendees`
+ * would hide attendees from Chaperone's own rules.
+ */
+const FORWARDED = new Set([
+  "timeMin",
+  "timeMax",
+  "maxResults",
+  "pageToken",
+  "singleEvents",
+  "orderBy",
+  "showDeleted",
+  "timeZone",
+  "updatedMin",
+  "eventTypes",
+  "alt",
+  "prettyPrint",
+]);
+
+/** `GET /calendar/v3/calendars/{calendarId}/events` through policy. */
+export async function handleEventsList(
+  req: Request,
+  rawCalendarId: string,
+): Promise<Response> {
+  const trace = new Trace(req, "events.list");
+  const auth = await authenticate(req);
+  if (auth === "missing") return trace.finish(errors.loginRequired(), "denied");
+  if (auth === "invalid")
+    return trace.finish(errors.invalidCredentials(), "denied");
+  trace.event.client = { id: auth.client.id, name: auth.client.name };
+  trace.event.subject = auth.subject;
+
+  const calendarId = (
+    rawCalendarId === "primary" ? auth.subject : rawCalendarId
+  ).toLowerCase();
+  const url = new URL(req.url);
+  const params: Record<string, string> = {};
+  for (const [k, v] of url.searchParams) {
+    if (!FORWARDED.has(k)) {
+      trace.step({ kind: "parse", ref: k, outcome: "refused" });
+      trace.event.denyRule = "chaperone:parameters";
+      trace.event.denyReason = `Parameter '${k}' is not supported through Chaperone.`;
+      return trace.finish(
+        errors.policyDenied(
+          `Parameter '${k}' is not supported through Chaperone yet.`,
+          "parameterNotAllowed",
+        ),
+        "denied",
+      );
+    }
+    params[k] = v;
+  }
+
+  const policy = await loadPolicy();
+  trace.event.policyVersion = policy.version;
+  const ctx = baseContext(
+    {
+      client: auth.client,
+      actor: { email: auth.subject },
+      op: { name: "events.list", calendarId, params },
+      policy,
+    },
+    trace,
+  );
+
+  try {
+    const denial = await runGate("request", ctx, trace);
+    if (denial) return trace.finish(denialResponse(denial, trace), "denied");
+
+    let upstream;
+    try {
+      upstream = await upstreamGet(
+        `/calendar/v3/calendars/${encodeURIComponent(rawCalendarId)}/events`,
+        new URLSearchParams(params),
+        auth.subject,
+        trace,
+      );
+    } catch (e) {
+      if (e instanceof UpstreamError) {
+        trace.step({
+          kind: "upstream",
+          ref: "google",
+          outcome: `failed ${e.status}`,
+        });
+        return trace.finish(errors.upstreamUnavailable(), "error");
+      }
+      trace.step({
+        kind: "upstream",
+        ref: "google",
+        outcome: "unreachable",
+        detail: e instanceof Error ? e.message : String(e),
+      });
+      return trace.finish(errors.upstreamUnavailable(), "error");
+    }
+
+    // Google's own errors pass through unchanged, with Chaperone's headers.
+    if (
+      upstream.status !== 200 ||
+      typeof upstream.body !== "object" ||
+      upstream.body === null
+    ) {
+      return trace.finish(
+        new Response(JSON.stringify(upstream.body), {
+          status: upstream.status,
+          headers: { "content-type": upstream.contentType },
+        }),
+        upstream.status >= 500 ? "error" : "allowed",
+      );
+    }
+
+    const body = upstream.body as {
+      items?: Record<string, unknown>[];
+    } & Record<string, unknown>;
+    const items = body.items ?? [];
+    const out: Record<string, unknown>[] = [];
+    let modified = 0;
+    let dropped = 0;
+    for (const item of items) {
+      const result = await runEvent(ctx, item, trace);
+      if (result.type === "deny")
+        return trace.finish(denialResponse(result.denial, trace), "denied");
+      if (result.type === "drop") {
+        dropped++;
+        continue;
+      }
+      if (result.modified) modified++;
+      out.push(result.value);
+    }
+    trace.event.itemsIn = items.length;
+    trace.event.itemsOut = out.length;
+    trace.event.itemsModified = modified;
+    trace.event.itemsDropped = dropped;
+
+    const result: Record<string, unknown> = { ...body, items: out };
+    // Our own ETag over what the client actually receives, so changes to
+    // hidden data are not revealed through Google's.
+    result.etag = `"${createHash("sha256").update(JSON.stringify(out)).digest("hex").slice(0, 16)}"`;
+    return trace.finish(
+      Response.json(result, {
+        headers: { "content-type": "application/json; charset=UTF-8" },
+      }),
+      modified || dropped ? "modified" : "allowed",
+    );
+  } catch (e) {
+    if (!(e instanceof PolicyError)) throw e;
+    trace.step({
+      kind: "hook",
+      ref: "pipeline",
+      outcome: "error",
+      detail: e.message,
+    });
+    return trace.finish(errors.policyError(), "error");
+  }
+}
+
+/** Any Calendar call Chaperone doesn't support yet is refused, never forwarded. */
+export function handleUnsupported(req: Request, operation: string): Response {
+  const trace = new Trace(req, operation);
+  trace.event.denyRule = "chaperone:operations";
+  trace.event.denyReason = "Operation not supported through Chaperone";
+  return trace.finish(
+    errors.policyDenied(
+      "This operation is not supported through Chaperone yet.",
+      "operationNotAllowed",
+    ),
+    "denied",
+  );
+}

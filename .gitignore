@@ -46,3 +46,6 @@ yarn-error.log*
 .idea
 # session worktrees
 .claude/worktrees/
+
+# key files written by local seeds
+.seed-keys/

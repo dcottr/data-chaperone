@@ -1,0 +1,58 @@
+import type { PolicyState } from "../policy";
+
+export type Phase = "token" | "request" | "event";
+
+/** What every hook can read. Rules use the same shape through paths. */
+export type HookContext = {
+  client: { id: string; name: string; email: string };
+  /** The user the client is acting as. */
+  actor: { email: string };
+  /** The operation, e.g. `events.list`, with its calendar and parameters. */
+  op: { name: string; calendarId?: string; params: Record<string, string> };
+  now: { iso: string; hour: number; weekday: number };
+  config: Record<string, unknown>;
+  policy: PolicyState;
+  /** Adds a breadcrumb to the trace. */
+  step: (s: StepInput) => void;
+  /** Allow, but tell Hooli: raises (or bumps) an alert in the dashboard. */
+  notify: (n: { key: string; summary: string }) => void;
+};
+
+export type StepInput = {
+  kind: "rule" | "hook" | "cache";
+  ref: string;
+  outcome: string;
+  eventId?: string;
+  detail?: string;
+};
+
+export type Verdict =
+  | { type: "pass" }
+  | { type: "allow" }
+  | {
+      type: "deny";
+      reason: string;
+      disclosure?: "explain" | "opaque";
+      status?: number;
+      googleReason?: string;
+    }
+  | { type: "drop" }
+  | { type: "transform"; value: Record<string, unknown>; summary?: string };
+
+/**
+ * A policy hook. Custom hooks are TypeScript in this folder, registered in
+ * `index.ts`; admins switch them on, order them and edit their config in the
+ * dashboard. Hooks must be deterministic given their context.
+ */
+export type Hook = {
+  id: string;
+  name: string;
+  description: string;
+  defaultConfig: Record<string, unknown>;
+  token?: (ctx: HookContext) => Verdict | Promise<Verdict>;
+  request?: (ctx: HookContext) => Verdict | Promise<Verdict>;
+  event?: (
+    ctx: HookContext,
+    event: Record<string, unknown>,
+  ) => Verdict | Promise<Verdict>;
+};

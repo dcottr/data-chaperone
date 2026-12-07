@@ -1,0 +1,193 @@
+import { observeUsage } from "./alerts";
+import { ulid } from "./crypto";
+import { instanceInfo } from "./upstream";
+import type { StepInput } from "./hooks/types";
+
+export type Decision = "allowed" | "modified" | "denied" | "error";
+
+/** A breadcrumb, aggregated: one per (kind, ref, outcome) with the events it touched. */
+export type TraceStep = {
+  kind: StepInput["kind"] | "auth" | "upstream" | "parse";
+  ref: string;
+  outcome: string;
+  count: number;
+  eventIds: string[];
+  detail?: string;
+};
+
+/** One request through Chaperone. This is what goes to the log store. */
+export type TraceEvent = {
+  id: string;
+  at: string;
+  client: { id: string; name: string } | null;
+  subject: string | null;
+  operation: string;
+  method: string;
+  path: string;
+  query: Record<string, string>;
+  status: number;
+  decision: Decision;
+  policyVersion: number | null;
+  denyRule: string | null;
+  denyReason: string | null;
+  timing: {
+    totalMs: number;
+    upstreamMs: number;
+    upstreamTokenMs: number;
+    hooksMs: number;
+    /** Time Chaperone added: total minus time spent waiting on Google. */
+    overheadMs: number;
+  };
+  upstreamCalls: number;
+  cacheHits: number;
+  cacheMisses: number;
+  itemsIn: number | null;
+  itemsOut: number | null;
+  itemsModified: number | null;
+  itemsDropped: number | null;
+  steps: TraceStep[];
+  coldStart: boolean;
+  /** Vercel region the function ran in. */
+  region: string | null;
+  /** Which Chaperone instance, and which Google region it talks to. */
+  instance: string;
+  googleRegion: string;
+};
+
+let warm = false;
+
+export class Trace {
+  readonly id = ulid();
+  private readonly started = performance.now();
+  private readonly coldStart = !warm;
+  readonly event: Omit<
+    TraceEvent,
+    "timing" | "steps" | "status" | "decision" | "coldStart" | "at"
+  > & {
+    status?: number;
+    decision?: Decision;
+  };
+  private readonly steps = new Map<string, TraceStep>();
+  upstreamMs = 0;
+  upstreamTokenMs = 0;
+  hooksMs = 0;
+
+  constructor(req: Request, operation: string) {
+    warm = true;
+    const url = new URL(req.url);
+    this.event = {
+      id: this.id,
+      client: null,
+      subject: null,
+      operation,
+      method: req.method,
+      path: url.pathname,
+      query: Object.fromEntries(url.searchParams),
+      policyVersion: null,
+      denyRule: null,
+      denyReason: null,
+      upstreamCalls: 0,
+      cacheHits: 0,
+      cacheMisses: 0,
+      itemsIn: null,
+      itemsOut: null,
+      itemsModified: null,
+      itemsDropped: null,
+      region: process.env.VERCEL_REGION ?? null,
+      ...instanceInfo,
+    };
+  }
+
+  step(s: StepInput | (Omit<StepInput, "kind"> & { kind: TraceStep["kind"] })) {
+    const key = `${s.kind}|${s.ref}|${s.outcome}`;
+    const existing = this.steps.get(key);
+    if (existing) {
+      existing.count++;
+      if (s.eventId && existing.eventIds.length < 25)
+        existing.eventIds.push(s.eventId);
+      return;
+    }
+    this.steps.set(key, {
+      kind: s.kind,
+      ref: s.ref,
+      outcome: s.outcome,
+      count: 1,
+      eventIds: s.eventId ? [s.eventId] : [],
+      ...(s.detail && { detail: s.detail }),
+    });
+  }
+
+  /** Stamps Chaperone's headers on the response and records the trace. */
+  finish(res: Response, decision: Decision): Response {
+    const totalMs = performance.now() - this.started;
+    const timing = {
+      totalMs: round(totalMs),
+      upstreamMs: round(this.upstreamMs),
+      upstreamTokenMs: round(this.upstreamTokenMs),
+      hooksMs: round(this.hooksMs),
+      overheadMs: round(
+        Math.max(0, totalMs - this.upstreamMs - this.upstreamTokenMs),
+      ),
+    };
+    const event: TraceEvent = {
+      ...this.event,
+      at: new Date().toISOString(),
+      status: res.status,
+      decision,
+      timing,
+      steps: [...this.steps.values()],
+      coldStart: this.coldStart,
+    };
+    record(event);
+    observeUsage(event.client, event.operation);
+    const headers = new Headers(res.headers);
+    headers.set("x-chaperone-trace", this.id);
+    headers.set("x-chaperone-decision", decision);
+    headers.set(
+      "x-chaperone-instance",
+      `${event.instance}; google-region=${event.googleRegion}`,
+    );
+    if (event.policyVersion !== null) {
+      headers.set("x-chaperone-policy-version", String(event.policyVersion));
+    }
+    if (event.itemsIn !== null) {
+      headers.set(
+        "x-chaperone-items",
+        `in=${event.itemsIn}; out=${event.itemsOut}; modified=${event.itemsModified}; dropped=${event.itemsDropped}`,
+      );
+    }
+    headers.set(
+      "server-timing",
+      [
+        `upstream;dur=${timing.upstreamMs}`,
+        `upstream-token;dur=${timing.upstreamTokenMs}`,
+        `hooks;dur=${timing.hooksMs}`,
+        `chaperone;dur=${timing.overheadMs}`,
+      ].join(", "),
+    );
+    return new Response(res.body, { status: res.status, headers });
+  }
+}
+
+const round = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * The trace sink. Every trace is written as one JSON log line (picked up by
+ * Vercel's logs and any log drain) and kept in an in-memory ring buffer the
+ * dashboard reads.
+ *
+ * TODO(traces): the ring buffer is per server instance and lost on restart.
+ * Ship traces to a log store (Axiom on the demo, OpenTelemetry for customers)
+ * and have the dashboard query that instead.
+ */
+const MAX = 5_000;
+const store = globalThis as unknown as { chaperoneTraces?: TraceEvent[] };
+const buffer = (store.chaperoneTraces ??= []);
+
+function record(event: TraceEvent) {
+  buffer.push(event);
+  if (buffer.length > MAX) buffer.splice(0, buffer.length - MAX);
+  console.log(JSON.stringify({ type: "chaperone.trace", ...event }));
+}
+
+export const allTraces = (): readonly TraceEvent[] => buffer;

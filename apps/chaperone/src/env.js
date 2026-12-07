@@ -8,6 +8,24 @@ export const env = createEnv({
    */
   server: {
     DATABASE_URL: z.string().url().optional(),
+    /**
+     * Root of the Google API Chaperone forwards to (the fake Google in the
+     * demo). May contain `{region}`, filled from GOOGLE_REGION, so each
+     * instance can talk to its nearest Google region.
+     */
+    GOOGLE_URL: z.string().default("http://localhost:3001"),
+    /** Google region this instance uses, e.g. `us-east1`. */
+    GOOGLE_REGION: z.string().optional(),
+    /** Name of this Chaperone instance, shown in traces (e.g. `hooli-us-east`). */
+    CHAPERONE_INSTANCE: z.string().optional(),
+    /** Hooli's delegated Google service-account key file, as JSON. */
+    CHAPERONE_UPSTREAM_KEY: z.string().optional(),
+    /** Local alternative to CHAPERONE_UPSTREAM_KEY: a path to the key file. */
+    CHAPERONE_UPSTREAM_KEY_FILE: z.string().optional(),
+    /** Signs admin session cookies and keys pseudonyms. */
+    SESSION_SECRET: z.string().min(16).optional(),
+    /** Where the demo's third-party app lives, for links from the dashboard. */
+    THIRDPARTY_URL: z.string().url().optional(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -28,6 +46,13 @@ export const env = createEnv({
    */
   runtimeEnv: {
     DATABASE_URL: process.env.DATABASE_URL,
+    GOOGLE_URL: process.env.GOOGLE_URL,
+    GOOGLE_REGION: process.env.GOOGLE_REGION,
+    CHAPERONE_INSTANCE: process.env.CHAPERONE_INSTANCE,
+    CHAPERONE_UPSTREAM_KEY: process.env.CHAPERONE_UPSTREAM_KEY,
+    CHAPERONE_UPSTREAM_KEY_FILE: process.env.CHAPERONE_UPSTREAM_KEY_FILE,
+    SESSION_SECRET: process.env.SESSION_SECRET,
+    THIRDPARTY_URL: process.env.THIRDPARTY_URL,
     NODE_ENV: process.env.NODE_ENV,
     // NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,
   },
