@@ -1,4 +1,3 @@
-import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 
 import { type getDb } from "~/server/db";
@@ -18,6 +17,7 @@ import {
   USER_EMAIL as U,
   userEmail,
 } from "~/server/google/directory";
+import { newKeyPair } from "~/server/google/keys";
 import {
   buildEventRows,
   newEventId,
@@ -68,18 +68,7 @@ function mulberry32(seed: number) {
 }
 
 function newServiceAccount(clientEmail: string) {
-  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
-    modulusLength: 2048,
-    publicKeyEncoding: { type: "spki", format: "pem" },
-    privateKeyEncoding: { type: "pkcs8", format: "pem" },
-  });
-  // Google's private_key_id is 40 hex characters.
-  return {
-    clientEmail,
-    keyId: randomBytes(20).toString("hex"),
-    publicKey,
-    privateKey,
-  };
+  return { clientEmail, ...newKeyPair() };
 }
 
 type Plan = {

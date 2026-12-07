@@ -18,6 +18,13 @@ import {
   type ResponseStatus,
 } from "~/server/google/events";
 import {
+  buildKeyFile,
+  clientIdOf,
+  newKeyPair,
+  projectIdOf,
+  requestOrigin,
+} from "~/server/google/keys";
+import {
   getSimConfig,
   patchSimConfig,
   simConfigSchema,
@@ -237,7 +244,7 @@ export const googleRouter = createTRPCRouter({
     }),
 
   serviceAccounts: publicProcedure.query(async ({ ctx }) => {
-    return ctx
+    const rows = await ctx
       .getDb()
       .select({
         id: googleServiceAccount.id,
@@ -247,7 +254,36 @@ export const googleRouter = createTRPCRouter({
       })
       .from(googleServiceAccount)
       .orderBy(asc(googleServiceAccount.clientEmail));
+    return rows.map((r) => ({
+      ...r,
+      projectId: projectIdOf(r.clientEmail),
+      clientId: clientIdOf(r.clientEmail),
+    }));
   }),
+
+  /**
+   * Create a new key, like "Add key → JSON" in the Google Cloud console.
+   * Google keeps only the public key, so the private key is returned once.
+   * The simulator holds one key per account: the previous key stops working.
+   */
+  createKey: publicProcedure
+    .input(z.object({ accountId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = ctx.getDb();
+      const key = newKeyPair();
+      const [account] = await db
+        .update(googleServiceAccount)
+        .set({ keyId: key.keyId, publicKey: key.publicKey })
+        .where(eq(googleServiceAccount.id, input.accountId))
+        .returning({ clientEmail: googleServiceAccount.clientEmail });
+      if (!account) throw new TRPCError({ code: "NOT_FOUND" });
+      return buildKeyFile({
+        clientEmail: account.clientEmail,
+        keyId: key.keyId,
+        privateKey: key.privateKey,
+        origin: requestOrigin(ctx.headers),
+      });
+    }),
 
   simConfig: publicProcedure.query(() => getSimConfig()),
 

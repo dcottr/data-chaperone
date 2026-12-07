@@ -1,30 +1,31 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
+import { buildKeyFile } from "~/server/google/keys";
 import { runSeed } from "./index";
 
 /**
- * `pnpm db:seed [--out keys.json]`
+ * `pnpm db:seed`
  *
- * With `--out`, writes `{ serviceAccounts: { chaperone, direct } }` including
- * the private keys, for the Chaperone and third-party seeds.
+ * Writes each new service account's key file, in Google's JSON format, to
+ * `.seed-keys/` (gitignored) so local setup can hand them to the other apps.
+ * `token_uri` uses GOOGLE_URL (default http://localhost:3001).
  */
-const outIdx = process.argv.indexOf("--out");
-const outFile = outIdx === -1 ? undefined : process.argv[outIdx + 1];
+const KEY_DIR = ".seed-keys";
+const origin = process.env.GOOGLE_URL ?? "http://localhost:3001";
 
 const started = Date.now();
 runSeed()
   .then((out) => {
-    const { chaperone, direct } = out.serviceAccounts;
-    console.log(
-      `Seeded fake Google in ${Date.now() - started}ms. Service accounts: ${chaperone.clientEmail}, ${direct.clientEmail}`,
-    );
-    if (outFile) {
-      writeFileSync(outFile, JSON.stringify(out, null, 2) + "\n", {
+    console.log(`Seeded fake Google in ${Date.now() - started}ms.`);
+    mkdirSync(KEY_DIR, { recursive: true });
+    for (const account of Object.values(out.serviceAccounts)) {
+      const file = join(KEY_DIR, `${account.clientEmail.split("@")[0]}.json`);
+      const keyFile = buildKeyFile({ ...account, origin });
+      writeFileSync(file, JSON.stringify(keyFile, null, 2) + "\n", {
         mode: 0o600,
       });
-      console.log(`Wrote service-account keys to ${outFile}`);
-    } else {
-      console.log("Pass --out <file> to save the service-account keys.");
+      console.log(`  ${account.clientEmail} → ${file}`);
     }
     process.exit(0);
   })

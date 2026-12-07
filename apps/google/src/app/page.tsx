@@ -2,9 +2,12 @@
 
 import { useState } from "react";
 
+import Link from "next/link";
+
 import { api } from "~/trpc/react";
 import { addDays, formatRange, mondayOf } from "./_components/dates";
 import { EventDialog, type EventDraft } from "./_components/event-dialog";
+import { Header } from "./_components/header";
 import { RequestLog } from "./_components/request-log";
 import { SimPanel } from "./_components/sim-panel";
 import { WeekView, type WeekEvent } from "./_components/week-view";
@@ -96,26 +99,7 @@ export default function GooglePage() {
 
   return (
     <main className="min-h-screen bg-stone-50 text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold tracking-tight">
-                Fake Google
-              </h1>
-              <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-stone-500 uppercase">
-                simulated
-              </span>
-            </div>
-            <p className="mt-0.5 text-sm text-stone-500">
-              What Google holds for Hooli, and every request it saw.
-            </p>
-          </div>
-          <code className="rounded-md bg-stone-100 px-2 py-1 text-xs text-stone-600">
-            GET /calendar/v3/calendars/&#123;id&#125;/events · POST /token
-          </code>
-        </div>
-      </header>
+      <Header active="calendars" />
 
       <div className="mx-auto grid max-w-[1400px] gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[260px_1fr]">
         <aside className="space-y-4">
@@ -195,6 +179,12 @@ export default function GooglePage() {
                 </li>
               ))}
             </ul>
+            <Link
+              href="/service-accounts"
+              className="mt-3 inline-block text-xs font-medium text-blue-600 hover:underline"
+            >
+              Manage keys →
+            </Link>
           </Card>
         </aside>
 
