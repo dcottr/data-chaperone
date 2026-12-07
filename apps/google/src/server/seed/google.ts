@@ -44,10 +44,12 @@ export type SeededServiceAccount = {
 
 export type GoogleSeedOutput = {
   serviceAccounts: {
-    /** Hooli's delegated credential that Chaperone uses upstream. */
+    /**
+     * Hooli's delegated credential that Chaperone uses upstream. It is the
+     * only one: the integrator gets no Google credential, so it cannot go
+     * around Chaperone.
+     */
     chaperone: SeededServiceAccount;
-    /** The integrator's own delegated credential, connecting straight to Google. */
-    direct: SeededServiceAccount;
   };
 };
 
@@ -487,30 +489,27 @@ export async function seedGoogle(db: Db): Promise<GoogleSeedOutput> {
     await db.insert(googleEvent).values(rows.slice(i, i + 500));
   }
 
-  // Service accounts with domain-wide delegation granted in Hooli's admin console.
+  // Hooli's admin grants domain-wide delegation to Chaperone's service
+  // account only. Third parties never get a Google credential.
   const chaperone = newServiceAccount(
     "chaperone@hooli-chaperone.iam.gserviceaccount.com",
   );
-  const direct = newServiceAccount(
-    "direct-zynq@zynq-integrations.iam.gserviceaccount.com",
-  );
-  await db.insert(googleServiceAccount).values(
-    [chaperone, direct].map((a) => ({
-      clientEmail: a.clientEmail,
-      keyId: a.keyId,
-      publicKey: a.publicKey,
-      dwdScopes: READ_SCOPES,
-    })),
-  );
+  await db.insert(googleServiceAccount).values({
+    clientEmail: chaperone.clientEmail,
+    keyId: chaperone.keyId,
+    publicKey: chaperone.publicKey,
+    dwdScopes: READ_SCOPES,
+  });
 
   await db.insert(googleSimConfig).values({ id: 1, config: {} });
 
-  const out = (a: typeof chaperone) => ({
-    clientEmail: a.clientEmail,
-    keyId: a.keyId,
-    privateKey: a.privateKey,
-  });
   return {
-    serviceAccounts: { chaperone: out(chaperone), direct: out(direct) },
+    serviceAccounts: {
+      chaperone: {
+        clientEmail: chaperone.clientEmail,
+        keyId: chaperone.keyId,
+        privateKey: chaperone.privateKey,
+      },
+    },
   };
 }
