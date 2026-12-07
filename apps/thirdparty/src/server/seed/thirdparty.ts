@@ -2,19 +2,18 @@ import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 
 import { getDb } from "~/server/db";
 import { thirdpartyCalendar, thirdpartyConnection } from "~/server/db/schema";
-import { type ParsedKeyFile } from "~/server/thirdparty/key-file";
 
 /**
  * Seeds the integrator ("Zynq"): the rooms and people it manages at Hooli, and
  * two connections that differ only in API root and key file.
  *
- * Like the real thing, the direct connection's credential is a key file the
- * customer's admin downloaded (here from the fake Google's control panel) and
- * handed over. Without one, it gets a placeholder key that the fake Google
- * rejects at the token step, as the via-Chaperone one does until Chaperone
- * issues real keys.
+ * Zynq holds no Google credential: Hooli reaches Google only through
+ * Chaperone. "Hooli (direct)" shows what happens if Zynq calls Google
+ * itself: the fake Google refuses its key at the token step. "Hooli (via
+ * Chaperone)" gets a placeholder until Chaperone issues a real key, which an
+ * admin adds through the "Add connection" dialog.
  */
-export async function seedThirdparty(directKeyFile?: ParsedKeyFile) {
+export async function seedThirdparty() {
   const db = getDb();
   const googleUrl = baseUrl("GOOGLE_URL", "google", 3001);
   const chaperoneUrl = baseUrl("CHAPERONE_URL", "", 3000);
@@ -23,12 +22,10 @@ export async function seedThirdparty(directKeyFile?: ParsedKeyFile) {
     {
       name: "Hooli (direct)",
       apiRoot: `${googleUrl}/`,
-      keyFile:
-        directKeyFile ??
-        placeholderKeyFile(
-          "zynq-direct@hooli-prod.iam.gserviceaccount.com",
-          `${googleUrl}/token`,
-        ),
+      keyFile: placeholderKeyFile(
+        "zynq@zynq-integrations.iam.gserviceaccount.com",
+        `${googleUrl}/token`,
+      ),
       actAs: DEFAULT_ACT_AS,
     },
     {
@@ -56,7 +53,6 @@ export async function seedThirdparty(directKeyFile?: ParsedKeyFile) {
       tokenUri: c.keyFile.token_uri,
       clientEmail: c.keyFile.client_email,
     })),
-    directKey: directKeyFile ? "from key file" : "placeholder",
     calendars: CALENDARS.length,
   };
 }
