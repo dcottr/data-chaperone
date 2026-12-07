@@ -1,4 +1,11 @@
-import { jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import {
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /**
  * The simulated third-party integrator (the demo seeds one called "Zynq").
@@ -19,4 +26,24 @@ export const thirdpartyConnection = pgTable("thirdparty_connection", {
   keyFile: jsonb().$type<Record<string, unknown>>().notNull(),
   /** Default user to impersonate in the demo. */
   actAs: text().notNull(),
+});
+
+export const thirdpartyCalendarKind = pgEnum("thirdparty_calendar_kind", [
+  "room",
+  "user",
+]);
+
+/**
+ * The integrator's own list of the customer's rooms and people it manages,
+ * keyed by Google calendar id. A real room tool would sync this from the
+ * Directory API; the demo seeds it, since the integrator only calls
+ * `events.list`.
+ */
+export const thirdpartyCalendar = pgTable("thirdparty_calendar", {
+  /** Google calendar id: `alice@hooli.com` or `c_room-…@resource.calendar.google.com`. */
+  calendarId: text().primaryKey(),
+  kind: thirdpartyCalendarKind().notNull(),
+  name: text().notNull(),
+  /** Seats, for rooms. */
+  capacity: integer(),
 });
