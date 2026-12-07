@@ -30,12 +30,10 @@ export function Compare({
   subject: string;
   run: Run;
 }) {
-  const direct = connections.find((c) =>
-    c.name.toLowerCase().includes("direct"),
+  const [left, setLeft] = useState(connections[0]?.id ?? "");
+  const [right, setRight] = useState(
+    (connections[1] ?? connections[0])?.id ?? "",
   );
-  const via = connections.find((c) => c.id !== direct?.id);
-  const [left, setLeft] = useState(direct?.id ?? connections[0]?.id ?? "");
-  const [right, setRight] = useState(via?.id ?? connections[1]?.id ?? "");
   const [calendarId, setCalendarId] = useState(subject);
   const [results, setResults] = useState<
     [ListEventsResult | null, ListEventsResult | null] | "loading" | null

@@ -7,8 +7,7 @@ import { type Calendar } from "./lib";
 
 /**
  * How an admin connects Zynq to a customer: a name, the API root, and the
- * service-account key file the customer handed over (from Google, or from
- * Chaperone). Nothing else about the integration changes.
+ * service-account key file the customer's Chaperone issued.
  */
 export function AddConnection({
   users,
@@ -53,8 +52,8 @@ export function AddConnection({
         <div>
           <h2 className="text-lg font-semibold">Add connection</h2>
           <p className="text-sm text-stone-500">
-            Paste the service-account key file your customer gave you. Point the
-            API root at Google, or at their Chaperone.
+            Paste the key file your customer&apos;s Chaperone issued, and point
+            the API root at their Chaperone.
           </p>
         </div>
 
@@ -73,7 +72,7 @@ export function AddConnection({
             required
             value={apiRoot}
             onChange={(e) => setApiRoot(e.target.value)}
-            placeholder="https://www.googleapis.com/"
+            placeholder="https://chaperone.example.com/"
             className={`${inputClass} font-mono`}
           />
         </Field>

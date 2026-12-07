@@ -5,29 +5,17 @@ import { thirdpartyCalendar, thirdpartyConnection } from "~/server/db/schema";
 
 /**
  * Seeds the integrator ("Zynq"): the rooms and people it manages at Hooli, and
- * two connections that differ only in API root and key file.
+ * its one connection to Hooli, which goes through Chaperone.
  *
- * Zynq holds no Google credential: Hooli reaches Google only through
- * Chaperone. "Hooli (direct)" shows what happens if Zynq calls Google
- * itself: the fake Google refuses its key at the token step. "Hooli (via
- * Chaperone)" gets a placeholder until Chaperone issues a real key, which an
- * admin adds through the "Add connection" dialog.
+ * Zynq holds no Google credential: it reaches Hooli's data only through
+ * Chaperone. The connection gets a placeholder key until Chaperone issues a
+ * real one, which an admin adds through the "Add connection" dialog.
  */
 export async function seedThirdparty() {
   const db = getDb();
-  const googleUrl = baseUrl("GOOGLE_URL", "google", 3001);
-  const chaperoneUrl = baseUrl("CHAPERONE_URL", "", 3000);
+  const chaperoneUrl = chaperoneBaseUrl();
 
   const connections = [
-    {
-      name: "Hooli (direct)",
-      apiRoot: `${googleUrl}/`,
-      keyFile: placeholderKeyFile(
-        "zynq@zynq-integrations.iam.gserviceaccount.com",
-        `${googleUrl}/token`,
-      ),
-      actAs: DEFAULT_ACT_AS,
-    },
     {
       name: "Hooli (via Chaperone)",
       apiRoot: `${chaperoneUrl}/`,
@@ -125,14 +113,14 @@ function placeholderKeyFile(clientEmail: string, tokenUri: string) {
 }
 
 /**
- * The other apps live on their own domains (see README): an env var, else
- * production URLs on Vercel production, else the local dev ports.
+ * Chaperone lives on its own domain (see README): `CHAPERONE_URL`, else
+ * production on Vercel production, else the local dev port.
  */
-function baseUrl(envVar: string, project: string, port: number) {
-  const explicit = process.env[envVar];
+function chaperoneBaseUrl() {
+  const explicit = process.env.CHAPERONE_URL;
   if (explicit) return explicit.replace(/\/$/, "");
   if (process.env.VERCEL_ENV === "production") {
-    return `https://data-chaperone${project ? `-${project}` : ""}.vercel.app`;
+    return "https://data-chaperone.vercel.app";
   }
-  return `http://localhost:${port}`;
+  return "http://localhost:3000";
 }
