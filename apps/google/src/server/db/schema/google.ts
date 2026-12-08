@@ -56,9 +56,9 @@ export const googleEvent = pgTable(
 );
 
 /**
- * Credentials Google trusts: Hooli's delegated credential that Chaperone uses,
- * and one for the integrator connecting directly so the demo can compare both paths.
- * Google only keeps the public key.
+ * Credentials Google trusts. The seed creates one: Hooli's delegated
+ * credential that Chaperone uses. The integrator has none, so it can only
+ * reach Hooli's data through Chaperone. Google only keeps the public key.
  */
 export const googleServiceAccount = pgTable("google_service_account", {
   id: uuid().primaryKey().defaultRandom(),
