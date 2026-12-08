@@ -10,7 +10,12 @@ const globalForDb = globalThis as unknown as {
 
 function connect() {
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
-  const conn = globalForDb.conn ?? postgres(env.DATABASE_URL);
+  const conn =
+    globalForDb.conn ??
+    postgres(env.DATABASE_URL, {
+      // Neon's pooler (PgBouncer, transaction mode) can't keep prepared statements.
+      prepare: false,
+    });
   if (env.NODE_ENV !== "production") globalForDb.conn = conn;
   return drizzle(conn, { schema, casing: "snake_case" });
 }
