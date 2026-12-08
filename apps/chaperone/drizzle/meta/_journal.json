@@ -15,6 +15,13 @@
       "when": 1796671941786,
       "tag": "0001_overrides_alerts_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796756387529,
+      "tag": "0002_rate_count",
+      "breakpoints": true
     }
   ]
 }

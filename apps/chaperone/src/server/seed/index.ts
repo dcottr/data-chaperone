@@ -13,6 +13,7 @@ import {
   chaperoneHookSetting,
   chaperoneRule,
   chaperoneSettings,
+  chaperoneRateCount,
   chaperoneUsage,
 } from "~/server/db/schema";
 import { HOOK_SETTINGS, RULES } from "./rules";
@@ -30,6 +31,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 async function seedPolicy(tx: Tx) {
   await tx.delete(chaperoneAlert);
   await tx.delete(chaperoneUsage);
+  await tx.delete(chaperoneRateCount);
   await tx.delete(chaperoneRule);
   await tx.delete(chaperoneHookSetting);
   await tx.delete(chaperoneSettings);
