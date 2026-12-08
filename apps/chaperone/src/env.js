@@ -26,6 +26,8 @@ export const env = createEnv({
     SESSION_SECRET: z.string().min(16).optional(),
     /** Where the demo's third-party app lives, for links from the dashboard. */
     THIRDPARTY_URL: z.string().url().optional(),
+    /** "off" disables the demo reset endpoints. */
+    DEMO_RESET: z.enum(["on", "off"]).default("on"),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -37,7 +39,8 @@ export const env = createEnv({
    * `NEXT_PUBLIC_`.
    */
   client: {
-    // NEXT_PUBLIC_CLIENTVAR: z.string(),
+    /** "off" hides the demo-controls overlay. */
+    NEXT_PUBLIC_DEMO_OVERLAY: z.enum(["on", "off"]).default("on"),
   },
 
   /**
@@ -53,6 +56,8 @@ export const env = createEnv({
     CHAPERONE_UPSTREAM_KEY_FILE: process.env.CHAPERONE_UPSTREAM_KEY_FILE,
     SESSION_SECRET: process.env.SESSION_SECRET,
     THIRDPARTY_URL: process.env.THIRDPARTY_URL,
+    DEMO_RESET: process.env.DEMO_RESET,
+    NEXT_PUBLIC_DEMO_OVERLAY: process.env.NEXT_PUBLIC_DEMO_OVERLAY,
     NODE_ENV: process.env.NODE_ENV,
     // NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,
   },

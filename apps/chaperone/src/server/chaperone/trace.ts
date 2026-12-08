@@ -191,3 +191,10 @@ function record(event: TraceEvent) {
 }
 
 export const allTraces = (): readonly TraceEvent[] => buffer;
+
+/** Empties this instance's trace buffer (demo reset). */
+export function clearTraces() {
+  const n = buffer.length;
+  buffer.length = 0;
+  return n;
+}

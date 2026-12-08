@@ -6,6 +6,7 @@ import {
   chaperoneRule,
   chaperoneSettings,
 } from "~/server/db/schema";
+import { sharedMap } from "./shared";
 
 export type PolicyRule = typeof chaperoneRule.$inferSelect & {
   /** Whether the rule runs right now, after timed overrides and the global pause. */
@@ -23,7 +24,9 @@ export type PolicyState = {
 };
 
 const TTL_MS = 2_000;
-let cached: { state: PolicyState; at: number } | undefined;
+const policyCache = sharedMap<"current", { state: PolicyState; at: number }>(
+  "policy",
+);
 
 export function isRuleActive(
   rule: typeof chaperoneRule.$inferSelect,
@@ -46,6 +49,7 @@ export function isRuleActive(
  * overrides show up almost immediately without a query per request.
  */
 export async function loadPolicy(): Promise<PolicyState> {
+  const cached = policyCache.get("current");
   if (cached && Date.now() - cached.at < TTL_MS) return cached.state;
   const db = getDb();
   const [settingsRows, rows, hooks] = await Promise.all([
@@ -79,11 +83,11 @@ export async function loadPolicy(): Promise<PolicyState> {
     rulesPausedUntil: pausedUntil,
     cacheKey: stamp,
   };
-  cached = { state, at: Date.now() };
+  policyCache.set("current", { state, at: Date.now() });
   return state;
 }
 
 /** Drop the cached policy, e.g. right after an admin edits a rule. */
 export function invalidatePolicy() {
-  cached = undefined;
+  policyCache.delete("current");
 }
