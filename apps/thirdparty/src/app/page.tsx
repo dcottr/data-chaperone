@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "~/trpc/react";
 import { AddConnection } from "./_components/add-connection";
-import { Compare } from "./_components/compare";
 import { Inspector } from "./_components/inspector";
 import { Misbehave } from "./_components/misbehave";
 import {
@@ -29,9 +28,7 @@ export default function ThirdpartyPage() {
   const [connectionId, setConnectionId] = useState<string>();
   const [subject, setSubject] = useState<string>();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  const [tab, setTab] = useState<"schedule" | "compare" | "misbehave">(
-    "schedule",
-  );
+  const [tab, setTab] = useState<"schedule" | "misbehave">("schedule");
   const [rows, setRows] = useState<ScheduleRow[]>([]);
   const [entries, setEntries] = useState<InspectorEntry[]>([]);
   const [adding, setAdding] = useState(false);
@@ -227,7 +224,7 @@ export default function ThirdpartyPage() {
         <main className="min-w-0 space-y-4 p-6">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex rounded-md border border-stone-300 p-0.5 text-sm">
-              {(["schedule", "compare", "misbehave"] as const).map((t) => (
+              {(["schedule", "misbehave"] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setTab(t)}
@@ -274,16 +271,6 @@ export default function ThirdpartyPage() {
               connectionName={connection.name}
               ctx={{ actingAs: actingAs ?? "", users, rooms, weekStart }}
               run={run}
-            />
-          )}
-          {tab === "compare" && (
-            <Compare
-              connections={connections.data}
-              calendars={calendars.data}
-              subject={actingAs ?? ""}
-              run={(connId, calendarId, label) =>
-                run(connId, calendarId, label)
-              }
             />
           )}
         </main>

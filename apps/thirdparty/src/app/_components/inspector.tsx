@@ -31,7 +31,7 @@ export function Inspector({
       </div>
       {calls.length === 0 ? (
         <p className="px-4 py-6 text-sm text-stone-500">
-          No calls yet. Load the schedule or run a compare.
+          No calls yet. Load the schedule or try a Misbehave scenario.
         </p>
       ) : (
         <ul className="min-h-0 flex-1 divide-y divide-stone-100 overflow-y-auto">
@@ -47,16 +47,14 @@ export function Inspector({
   );
 }
 
-export function CallRow({
+function CallRow({
   entry,
   call,
-  defaultOpen = false,
 }: {
-  entry?: InspectorEntry;
+  entry: InspectorEntry;
   call: RecordedCall;
-  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const url = new URL(call.url);
   const chaperone = Object.entries(call.responseHeaders).filter(([k]) =>
     k.toLowerCase().startsWith("x-chaperone-"),
@@ -76,11 +74,9 @@ export function CallRow({
             <span className="text-stone-400">{url.host}</span>
             {url.pathname}
           </span>
-          {entry && (
-            <span className="block truncate text-stone-500">
-              {entry.connectionName} · as {entry.subject} · {entry.label}
-            </span>
-          )}
+          <span className="block truncate text-stone-500">
+            {entry.connectionName} · as {entry.subject} · {entry.label}
+          </span>
           {chaperone.length > 0 && (
             <span className="mt-0.5 flex flex-wrap gap-1">
               {chaperone.map(([k, v]) => (

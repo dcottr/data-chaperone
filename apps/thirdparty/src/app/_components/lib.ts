@@ -1,6 +1,5 @@
 import { type RouterOutputs } from "~/trpc/react";
 
-export type Connection = RouterOutputs["thirdparty"]["connections"][number];
 export type Calendar = RouterOutputs["thirdparty"]["calendars"][number];
 export type ListEventsResult = RouterOutputs["thirdparty"]["listEvents"];
 export type RecordedCall = ListEventsResult["calls"][number];
