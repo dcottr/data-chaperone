@@ -100,7 +100,10 @@ export function Preview() {
   const [subject, setSubject] = useState("alice@hooli.com");
   const [calendarId, setCalendarId] = useState("primary");
   const [result, setResult] = useState<Result | null>(null);
-  const preview = api.policy.preview.useMutation({ onSuccess: setResult });
+  const preview = api.policy.preview.useMutation({
+    onSuccess: setResult,
+    onMutate: () => setResult(null),
+  });
   const clientId = clients.data?.[0]?.id;
 
   return (
@@ -144,7 +147,17 @@ export function Preview() {
       {preview.error && (
         <p className="text-sm text-red-600">{preview.error.message}</p>
       )}
-      {result && !result.ok && (
+      {result && !result.ok && result.kind === "denied" && (
+        <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          Chaperone blocks this at the <b>{result.phase}</b> step:{" "}
+          <b>{result.by}</b> ({result.reason}).{" "}
+          {result.disclosure === "opaque"
+            ? "The client sees Google's ordinary 404, so it can't tell the calendar is protected."
+            : "The client sees a 403 with that reason."}{" "}
+          Nothing is fetched from Google.
+        </p>
+      )}
+      {result && !result.ok && result.kind === "google" && (
         <pre className="text-xs text-red-700">
           Google returned {result.status}: {JSON.stringify(result.body)}
         </pre>
