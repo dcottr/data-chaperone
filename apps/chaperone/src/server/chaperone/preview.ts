@@ -1,3 +1,4 @@
+import { readWindow } from "./events-list";
 import { HOOKS } from "./hooks";
 import { baseContext, runEvent, runGate } from "./pipeline";
 import { loadPolicy, type PolicyState } from "./policy";
@@ -100,6 +101,7 @@ export async function previewGates(opts: {
     channel: "rest",
     calendarId,
     params: Object.fromEntries(opts.params),
+    window: readWindow(Object.fromEntries(opts.params)),
   };
   const requestDenial = await runGate("request", ctx, trace, PREVIEW_HOOKS);
   if (requestDenial) return { denied: denied("request", requestDenial, trace) };

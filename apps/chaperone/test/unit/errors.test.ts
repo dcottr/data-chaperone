@@ -162,8 +162,13 @@ describe("events.list parameters", () => {
     });
   });
 
+  test("'q' is forwarded: the seeded \"No full-text search\" rule governs it", () => {
+    assert.deepEqual(pickParams(new URLSearchParams({ q: "x" })), {
+      params: { q: "x" },
+    });
+  });
+
   for (const name of [
-    "q",
     "fields",
     "maxAttendees",
     "privateExtendedProperty",

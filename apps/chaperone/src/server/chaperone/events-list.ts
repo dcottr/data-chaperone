@@ -10,9 +10,11 @@ import { upstreamGet, UpstreamError } from "./upstream";
 
 /**
  * Parameters Chaperone forwards to Google as-is. Everything else is refused
- * until it is handled safely: `q` and the extended-property filters search
- * raw data (a hit leaks even if scrubbed), and `fields` / `maxAttendees`
- * would hide attendees from Chaperone's own rules.
+ * until it is handled safely: the extended-property filters search raw data
+ * (a hit leaks even if scrubbed), and `fields` / `maxAttendees` would hide
+ * attendees from Chaperone's own rules. `q` (full-text search) has the same
+ * problem, so it is forwarded but governed by a rule, on by default ("No
+ * full-text search"): Hooli can choose to allow it.
  */
 const FORWARDED = new Set([
   "timeMin",
@@ -27,6 +29,7 @@ const FORWARDED = new Set([
   "eventTypes",
   "alt",
   "prettyPrint",
+  "q",
 ]);
 
 /** The parameters to forward, or the first one Chaperone refuses. */
@@ -39,6 +42,29 @@ export function pickParams(
     params[k] = v;
   }
   return { params };
+}
+
+/** Days an unbounded side of the window counts as: more than any rule allows. */
+export const UNBOUNDED_DAYS = 100_000;
+const DAY = 86_400_000;
+
+/** How far back and ahead of `now` a list request reaches, in days. */
+export function readWindow(
+  params: Record<string, string>,
+  now = Date.now(),
+): { daysBack: number; daysAhead: number } {
+  const at = (v: string | undefined) => {
+    const t = v === undefined ? NaN : Date.parse(v);
+    return Number.isNaN(t) ? null : t;
+  };
+  const min = at(params.timeMin);
+  const max = at(params.timeMax);
+  return {
+    daysBack:
+      min === null ? UNBOUNDED_DAYS : Math.max(0, Math.ceil((now - min) / DAY)),
+    daysAhead:
+      max === null ? UNBOUNDED_DAYS : Math.max(0, Math.ceil((max - now) / DAY)),
+  };
 }
 
 export const parameterNotAllowed = (k: string) =>
@@ -116,6 +142,7 @@ export async function listEvents(
         ...(input.tool && { tool: input.tool }),
         calendarId,
         params,
+        window: readWindow(params),
       },
       policy,
     },

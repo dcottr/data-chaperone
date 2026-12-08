@@ -82,7 +82,7 @@ export function project(root: Obj, keep: string[]): Obj {
       });
       return;
     }
-    const child = isObj(dst[seg]) ? (dst[seg]) : {};
+    const child = isObj(dst[seg]) ? dst[seg] : {};
     dst[seg] = child;
     copyPath(value, child, rest);
   };

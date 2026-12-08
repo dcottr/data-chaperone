@@ -19,6 +19,11 @@ export type HookContext = {
     tool?: string;
     calendarId?: string;
     params: Record<string, string>;
+    /**
+     * How far the request reaches, in whole days from now, for rules like
+     * "no reads more than a year back". A missing bound counts as unbounded.
+     */
+    window?: { daysBack: number; daysAhead: number };
   };
   now: { iso: string; hour: number; weekday: number };
   config: Record<string, unknown>;

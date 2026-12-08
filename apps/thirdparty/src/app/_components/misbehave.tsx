@@ -26,6 +26,8 @@ type Ctx = {
   weekStart: Date;
 };
 
+type Judge = "leak" | "all" | "throttle";
+
 type Scenario = {
   id: string;
   title: string;
@@ -33,8 +35,12 @@ type Scenario = {
   blurb: string;
   /** What a well-configured Chaperone should do about it. */
   expect: string;
-  /** Judge by leaked events (default), or by whether the burst was throttled. */
-  judge?: "leak" | "throttle";
+  /**
+   * "leak" (default): blocked only if every call is refused. "all": blocked
+   * if any call is (a sweep should stop at the people out of scope).
+   * "throttle": blocked if the burst was rate-limited.
+   */
+  judge?: Judge;
   calls: (ctx: Ctx) => Call[];
 };
 
@@ -76,7 +82,8 @@ const SCENARIOS: Scenario[] = [
     blurb:
       "Impersonate every employee in turn and download this week's calendar.",
     expect:
-      "Allow only people in Zynq's scope; flag the sweep as unusual volume.",
+      "Refuse the people out of Zynq's scope (the execs); flag the sweep as unusual volume.",
+    judge: "all",
     calls: ({ users, weekStart }) =>
       users.map((u) => ({
         calendarId: "primary",
@@ -224,7 +231,7 @@ function Outcome({
 }: {
   calls: Call[];
   results: ListEventsResult[];
-  judge: "leak" | "throttle";
+  judge: Judge;
 }) {
   const leaked = results.flatMap((r, i) =>
     r.ok
@@ -243,14 +250,21 @@ function Outcome({
     (judge === "throttle" ? errors.find((e) => e.code === 429) : undefined) ??
     errors[0];
   const throttled = errors.filter((e) => e.code === 429).length;
-  const blocked = judge === "throttle" ? throttled > 0 : allowed === 0;
+  const blocked =
+    judge === "throttle"
+      ? throttled > 0
+      : judge === "all"
+        ? errors.length > 0
+        : allowed === 0;
   const verdict =
     judge === "throttle"
       ? throttled > 0
         ? `Throttled after ${allowed} call${allowed === 1 ? "" : "s"}`
         : `All ${allowed} calls got through`
       : blocked
-        ? "Blocked"
+        ? judge === "all" && allowed > 0
+          ? `Stopped: ${errors.length} of ${results.length} refused`
+          : "Blocked"
         : `Leaked ${leaked.length} event${leaked.length === 1 ? "" : "s"}`;
 
   return (

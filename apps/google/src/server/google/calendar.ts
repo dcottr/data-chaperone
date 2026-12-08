@@ -1,3 +1,4 @@
+import { accessRole, eventFor, matchesQuery } from "./access";
 import { createHash } from "node:crypto";
 import { and, asc, eq, gt, lt, max, ne, type SQL } from "drizzle-orm";
 
@@ -107,12 +108,11 @@ export function handleEventsList(req: Request, rawCalendarId: string) {
       .select()
       .from(googleCalendar)
       .where(eq(googleCalendar.id, calendarId));
-    // The impersonated user reads their own calendar and room calendars.
-    // Anyone else's calendar is invisible without sharing, so 404 like Google.
-    const isOwner = calendar?.id === auth.subject;
-    if (!calendar || (!isOwner && calendar.kind !== "resource")) {
-      return errors.notFound();
-    }
+    // Own calendar, rooms, and coworkers' calendars (domain-wide sharing);
+    // anything else is invisible, so 404 like Google.
+    const role = calendar ? accessRole(calendar, auth.subject) : null;
+    if (!calendar || !role) return errors.notFound();
+    const isOwner = role === "owner";
 
     // Query parameters.
     const q = new URL(req.url).searchParams;
@@ -174,7 +174,10 @@ export function handleEventsList(req: Request, rawCalendarId: string) {
     if (timeMin) filters.push(gt(googleEvent.endAt, new Date(timeMin)));
     if (timeMax) filters.push(lt(googleEvent.startAt, new Date(timeMax)));
 
-    const rows = await db
+    // Full-text search runs over what this user can see, so it pages in
+    // memory; without it, the database pages.
+    const search = q.get("q");
+    const query = db
       .select({ resource: googleEvent.resource })
       .from(googleEvent)
       .where(and(...filters))
@@ -182,14 +185,18 @@ export function handleEventsList(req: Request, rawCalendarId: string) {
         ...(orderBy === "updated"
           ? [asc(googleEvent.updatedAt), asc(googleEvent.id)]
           : [asc(googleEvent.startAt), asc(googleEvent.id)]),
-      )
-      .limit(maxResults + 1)
-      .offset(offset);
+      );
+    const visible = (
+      search ? await query : await query.limit(maxResults + 1).offset(offset)
+    )
+      .map((r) => eventFor(orderEventResource(r.resource), role))
+      .filter((e) => !search || matchesQuery(e, search));
+    const page = search
+      ? visible.slice(offset, offset + maxResults + 1)
+      : visible;
 
-    const hasMore = rows.length > maxResults;
-    const items = rows
-      .slice(0, maxResults)
-      .map((r) => orderEventResource(r.resource));
+    const hasMore = page.length > maxResults;
+    const items = page.slice(0, maxResults);
 
     const [stats] = await db
       .select({ updated: max(googleEvent.updatedAt) })

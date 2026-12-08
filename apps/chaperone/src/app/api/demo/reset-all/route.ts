@@ -1,4 +1,8 @@
-import { corsHeaders, demoResetEnabled, resetAll } from "~/server/chaperone/demo";
+import {
+  corsHeaders,
+  demoResetEnabled,
+  resetAll,
+} from "~/server/chaperone/demo";
 
 /** Resets Chaperone, fake Google and the third-party app. */
 export async function POST() {
