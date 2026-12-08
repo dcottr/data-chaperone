@@ -19,6 +19,7 @@ function hooksFor(policy: PolicyState, phase: Phase, hooks: Hook[]) {
 }
 
 async function run<T>(hook: Hook, fn: () => T | Promise<T>): Promise<T> {
+  const timeoutMs = hook.timeoutMs ?? HOOK_TIMEOUT_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -27,11 +28,9 @@ async function run<T>(hook: Hook, fn: () => T | Promise<T>): Promise<T> {
         timer = setTimeout(
           () =>
             reject(
-              new PolicyError(
-                `Hook ${hook.id} timed out after ${HOOK_TIMEOUT_MS}ms`,
-              ),
+              new PolicyError(`Hook ${hook.id} timed out after ${timeoutMs}ms`),
             ),
-          HOOK_TIMEOUT_MS,
+          timeoutMs,
         );
       }),
     ]);

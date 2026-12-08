@@ -76,6 +76,9 @@ export const rateLimitHook: Hook = {
   description:
     "Denies a client's requests above `perMinute` in a minute, or above `perTenSeconds` in 10 seconds (429).",
   defaultConfig: { perMinute: 120, perTenSeconds: 40 },
+  // One database round trip; under a burst it can queue past the default
+  // 100ms, which failed calls with 500s on Vercel.
+  timeoutMs: 1_000,
   request: async (ctx) => {
     const perMinute = Number(ctx.config.perMinute ?? 120);
     const perTen = Number(ctx.config.perTenSeconds ?? Infinity);
