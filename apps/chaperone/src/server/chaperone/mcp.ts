@@ -36,7 +36,8 @@ const TOOLS = [
         },
         timeMin: {
           type: "string",
-          description: "RFC 3339 lower bound for an event's end time.",
+          description:
+            "RFC 3339 lower bound for an event's end time. Hooli's policy may require one within a set window.",
         },
         timeMax: {
           type: "string",

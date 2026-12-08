@@ -56,10 +56,15 @@ async function resetRemote(
       reset?: string[];
       error?: string;
     };
-    if (!res.ok) return { app, ok: false, error: body.error ?? `HTTP ${res.status}` };
+    if (!res.ok)
+      return { app, ok: false, error: body.error ?? `HTTP ${res.status}` };
     return { app, ok: true, reset: body.reset };
   } catch (e) {
-    return { app, ok: false, error: e instanceof Error ? e.message : String(e) };
+    return {
+      app,
+      ok: false,
+      error: e instanceof Error ? e.message : String(e),
+    };
   }
 }
 
@@ -70,13 +75,11 @@ async function resetRemote(
 export async function resetAll(): Promise<AppReset[]> {
   const google = await resetRemote("google", googleBaseUrl());
   const [chaperone, thirdparty] = await Promise.all([
-    resetChaperone().catch(
-      (e: unknown): AppReset => ({
-        app: "chaperone",
-        ok: false,
-        error: e instanceof Error ? e.message : String(e),
-      }),
-    ),
+    resetChaperone().catch((e: unknown): AppReset => ({
+      app: "chaperone",
+      ok: false,
+      error: e instanceof Error ? e.message : String(e),
+    })),
     resetRemote("thirdparty", thirdpartyBaseUrl()),
   ]);
   return [chaperone, google, thirdparty];

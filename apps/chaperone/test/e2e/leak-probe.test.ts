@@ -256,7 +256,16 @@ describe("leak probe", { skip: skip ?? false }, () => {
     assert.equal(exec.headers.get("server-timing"), null);
   });
 
-  for (const param of ["q", "fields", "maxAttendees"]) {
+  test("'q' is denied by the \"No full-text search\" rule", async () => {
+    const r = await list("alice@hooli.com", "primary", {
+      ...WINDOW,
+      q: "diane",
+    });
+    assert.equal(r.status, 403);
+    assert.match(r.text, /Full-text search/);
+  });
+
+  for (const param of ["fields", "maxAttendees"]) {
     test(`'${param}' is refused`, async () => {
       const r = await list("alice@hooli.com", "primary", {
         ...WINDOW,

@@ -34,7 +34,9 @@ const gates = (subject: string, calendarId: string, p = seeded()) =>
     subject,
     calendarId,
     policy: p,
-    params: new URLSearchParams(),
+    params: new URLSearchParams({
+      timeMin: new Date(Date.now() - 86_400_000).toISOString(),
+    }),
     trace: trace(),
   });
 
