@@ -2,7 +2,6 @@ import { TRPCError } from "@trpc/server";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { env } from "~/env";
 import {
   checkPassword,
   clearedSessionCookie,
@@ -12,7 +11,11 @@ import { newKeyPair } from "~/server/chaperone/crypto";
 import { HOOKS } from "~/server/chaperone/hooks";
 import { invalidatePolicy, isRuleActive } from "~/server/chaperone/policy";
 import { computeStats } from "~/server/chaperone/stats";
-import { googleBaseUrl, instanceInfo } from "~/server/chaperone/upstream";
+import {
+  googleBaseUrl,
+  instanceInfo,
+  thirdpartyBaseUrl,
+} from "~/server/chaperone/upstream";
 import { allTraces } from "~/server/chaperone/trace";
 import {
   adminProcedure,
@@ -41,19 +44,11 @@ function origin(headers: Headers) {
 
 export const authRouter = createTRPCRouter({
   /** Where the other two demo apps live. */
-  links: publicProcedure.query(() => {
-    const local = env.GOOGLE_URL.includes("localhost");
-    return {
-      google: googleBaseUrl(),
-      ...instanceInfo,
-      thirdparty: (
-        env.THIRDPARTY_URL ??
-        (local
-          ? "http://localhost:3002"
-          : "https://data-chaperone-thirdparty.vercel.app")
-      ).replace(/\/$/, ""),
-    };
-  }),
+  links: publicProcedure.query(() => ({
+    google: googleBaseUrl(),
+    ...instanceInfo,
+    thirdparty: thirdpartyBaseUrl(),
+  })),
   me: publicProcedure.query(async ({ ctx }) => {
     if (!ctx.adminId) return null;
     const [user] = await ctx

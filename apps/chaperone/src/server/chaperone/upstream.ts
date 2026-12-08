@@ -5,6 +5,7 @@ import { env } from "~/env";
 import { cacheGet, cacheSet } from "./cache";
 import { signJwt } from "./crypto";
 import type { Trace } from "./trace";
+import { sharedMap } from "./shared";
 
 /**
  * Chaperone's side of Google: Hooli's delegated credential, which only
@@ -37,9 +38,11 @@ function upstreamKey(): KeyFile {
 }
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
-const tokens = new Map<string, { token: string; expiresAt: number }>();
+const tokens = sharedMap<string, { token: string; expiresAt: number }>(
+  "upstream tokens",
+);
 /** Concurrent requests for the same subject share one token fetch. */
-const inFlight = new Map<string, Promise<string>>();
+const inFlight = sharedMap<string, Promise<string>>("upstream token fetches");
 
 async function upstreamToken(subject: string, trace: Trace): Promise<string> {
   const hit = tokens.get(subject);
@@ -109,6 +112,17 @@ export function googleBaseUrl() {
     /\/$/,
     "",
   );
+}
+
+/** Where the demo's third-party app lives. */
+export function thirdpartyBaseUrl() {
+  const local = env.GOOGLE_URL.includes("localhost");
+  return (
+    env.THIRDPARTY_URL ??
+    (local
+      ? "http://localhost:3002"
+      : "https://data-chaperone-thirdparty.vercel.app")
+  ).replace(/\/$/, "");
 }
 
 /** Which instance and Google region served a request, for traces and the dashboard. */

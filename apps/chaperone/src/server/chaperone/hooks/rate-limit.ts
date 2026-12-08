@@ -1,6 +1,7 @@
 import type { Hook } from "./types";
+import { sharedMap } from "../shared";
 
-const windows = new Map<string, number[]>();
+const windows = sharedMap<string, number[]>("rate-limit windows");
 
 /**
  * Example custom hook: caps each client's request rate. TODO(cache): counts

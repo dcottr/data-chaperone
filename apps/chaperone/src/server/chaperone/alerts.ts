@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { getDb } from "~/server/db";
 import { chaperoneAlert, chaperoneUsage } from "~/server/db/schema";
+import { sharedMap } from "./shared";
 
 /** Runs work after the response is sent, so alerting never adds latency. */
 export function background(work: () => Promise<unknown>) {
@@ -17,7 +18,7 @@ export function background(work: () => Promise<unknown>) {
   }
 }
 
-const recentlyRaised = new Map<string, number>();
+const recentlyRaised = sharedMap<string, number>("alert throttle");
 
 /**
  * Opens an alert, or bumps the existing one with the same key (and reopens
@@ -55,7 +56,7 @@ export function raiseAlert(a: {
 
 const QUIET_DAYS = 7;
 const WRITE_EVERY_MS = 10 * 60_000;
-const lastWritten = new Map<string, number>();
+const lastWritten = sharedMap<string, number>("usage write throttle");
 
 /**
  * Records that a client called an operation. If it has never called it, or

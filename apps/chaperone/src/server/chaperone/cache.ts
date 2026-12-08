@@ -5,12 +5,11 @@
  * TTL-native, bounded) before anyone depends on cache behavior or hit rates.
  */
 
+import { sharedMap } from "./shared";
+
 type Entry = { value: unknown; expiresAt: number };
 
-const globalForCache = globalThis as unknown as {
-  chaperoneCache: Map<string, Entry> | undefined;
-};
-const store = (globalForCache.chaperoneCache ??= new Map<string, Entry>());
+const store = sharedMap<string, Entry>("cache");
 
 export function cacheGet<T>(key: string): T | undefined {
   const entry = store.get(key);
