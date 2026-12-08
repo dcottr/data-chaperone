@@ -65,6 +65,8 @@ export type Hook = {
   name: string;
   description: string;
   defaultConfig: Record<string, unknown>;
+  /** How long the hook may take before the call fails (default 100ms). */
+  timeoutMs?: number;
   token?: (ctx: HookContext) => Verdict | Promise<Verdict>;
   request?: (ctx: HookContext) => Verdict | Promise<Verdict>;
   event?: (

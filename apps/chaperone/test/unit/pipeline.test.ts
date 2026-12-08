@@ -115,6 +115,22 @@ describe("runGate", () => {
     assert.ok(took >= 95 && took < 250, `gave up after ${took}ms`);
   });
 
+  // Regression: the rate-limit hook's database call took over 100ms during a
+  // burst on Vercel, so throttled bursts also returned 500s.
+  test("a hook can allow itself longer than 100ms", async () => {
+    const hooks = [
+      { ...gateHook("db", () => sleep(200).then(pass)), timeoutMs: 1_000 },
+    ];
+    const p = policy([], settings([["db", 1]]));
+    assert.equal(await runGate("request", context(p), trace(), hooks), null);
+  });
+
+  test("the rate-limit hook allows itself a database round trip", async () => {
+    const { rateLimitHook } =
+      await import("~/server/chaperone/hooks/rate-limit");
+    assert.ok((rateLimitHook.timeoutMs ?? 100) >= 1_000);
+  });
+
   test("a PolicyError becomes a 500 policyError, not a 403", async () => {
     const res = errors.policyError();
     assert.equal(res.status, 500);
