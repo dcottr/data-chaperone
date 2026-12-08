@@ -29,6 +29,24 @@ const FORWARDED = new Set([
   "prettyPrint",
 ]);
 
+/** The parameters to forward, or the first one Chaperone refuses. */
+export function pickParams(
+  search: URLSearchParams,
+): { params: Record<string, string> } | { refused: string } {
+  const params: Record<string, string> = {};
+  for (const [k, v] of search) {
+    if (!FORWARDED.has(k)) return { refused: k };
+    params[k] = v;
+  }
+  return { params };
+}
+
+export const parameterNotAllowed = (k: string) =>
+  errors.policyDenied(
+    `Parameter '${k}' is not supported through Chaperone yet.`,
+    "parameterNotAllowed",
+  );
+
 /** `GET /calendar/v3/calendars/{calendarId}/events` through policy. */
 export async function handleEventsList(
   req: Request,
@@ -45,23 +63,15 @@ export async function handleEventsList(
   const calendarId = (
     rawCalendarId === "primary" ? auth.subject : rawCalendarId
   ).toLowerCase();
-  const url = new URL(req.url);
-  const params: Record<string, string> = {};
-  for (const [k, v] of url.searchParams) {
-    if (!FORWARDED.has(k)) {
-      trace.step({ kind: "parse", ref: k, outcome: "refused" });
-      trace.event.denyRule = "chaperone:parameters";
-      trace.event.denyReason = `Parameter '${k}' is not supported through Chaperone.`;
-      return trace.finish(
-        errors.policyDenied(
-          `Parameter '${k}' is not supported through Chaperone yet.`,
-          "parameterNotAllowed",
-        ),
-        "denied",
-      );
-    }
-    params[k] = v;
+  const picked = pickParams(new URL(req.url).searchParams);
+  if ("refused" in picked) {
+    const k = picked.refused;
+    trace.step({ kind: "parse", ref: k, outcome: "refused" });
+    trace.event.denyRule = "chaperone:parameters";
+    trace.event.denyReason = `Parameter '${k}' is not supported through Chaperone.`;
+    return trace.finish(parameterNotAllowed(k), "denied");
   }
+  const { params } = picked;
 
   const policy = await loadPolicy();
   trace.event.policyVersion = policy.version;

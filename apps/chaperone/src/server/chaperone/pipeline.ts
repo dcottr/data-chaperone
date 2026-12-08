@@ -11,8 +11,9 @@ export class PolicyError extends Error {}
 export type Denial = Extract<Verdict, { type: "deny" }> & { by: string };
 
 /** Enabled hooks for a phase, in priority order (lower first). */
-function hooksFor(policy: PolicyState, phase: Phase) {
-  return HOOKS.filter((h) => h[phase] && policy.hookSettings.get(h.id)?.enabled)
+function hooksFor(policy: PolicyState, phase: Phase, hooks: Hook[]) {
+  return hooks
+    .filter((h) => h[phase] && policy.hookSettings.get(h.id)?.enabled)
     .map((h) => ({ hook: h, setting: policy.hookSettings.get(h.id)! }))
     .sort((a, b) => a.setting.priority - b.setting.priority);
 }
@@ -81,10 +82,11 @@ export async function runGate(
   phase: "token" | "request",
   ctx: Omit<HookContext, "config">,
   trace: Trace,
+  hooks: Hook[] = HOOKS,
 ): Promise<Denial | null> {
   const started = performance.now();
   try {
-    for (const { hook, setting } of hooksFor(ctx.policy, phase)) {
+    for (const { hook, setting } of hooksFor(ctx.policy, phase, hooks)) {
       const verdict = await run(hook, () =>
         hook[phase]!({ ...ctx, config: setting.config }),
       );
@@ -113,12 +115,13 @@ export async function runEvent(
   ctx: Omit<HookContext, "config">,
   event: Record<string, unknown>,
   trace: Trace,
+  hooks: Hook[] = HOOKS,
 ): Promise<EventResult> {
   const started = performance.now();
   try {
     let current = event;
     let modified = false;
-    for (const { hook, setting } of hooksFor(ctx.policy, "event")) {
+    for (const { hook, setting } of hooksFor(ctx.policy, "event", hooks)) {
       const verdict = await run(hook, () =>
         hook.event!({ ...ctx, config: setting.config }, current),
       );
