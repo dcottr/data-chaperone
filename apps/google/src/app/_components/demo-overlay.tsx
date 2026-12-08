@@ -73,6 +73,7 @@ export function DemoOverlay({ resetUrl }: { resetUrl: string }) {
           ...box,
           ...btn(false),
           border: box.border,
+          background: "#141414",
           padding: "6px 10px",
         }}
       >

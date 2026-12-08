@@ -73,6 +73,11 @@ export class Trace {
     decision?: Decision;
   };
   private readonly steps = new Map<string, TraceStep>();
+
+  /** Steps recorded so far (aggregated), e.g. to name the rule that denied. */
+  stepsSoFar(): TraceStep[] {
+    return [...this.steps.values()];
+  }
   upstreamMs = 0;
   upstreamTokenMs = 0;
   hooksMs = 0;

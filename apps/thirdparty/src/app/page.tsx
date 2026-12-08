@@ -220,7 +220,7 @@ export default function ThirdpartyPage() {
         )}
       </div>
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[1fr_420px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px]">
         <main className="min-w-0 space-y-4 p-6">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex rounded-md border border-stone-300 p-0.5 text-sm">
