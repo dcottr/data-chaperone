@@ -65,7 +65,7 @@ export function matchesQuery(event: Record<string, unknown>, q: string) {
   const people = [
     event.organizer,
     event.creator,
-    ...(Array.isArray(event.attendees) ? event.attendees : []),
+    ...(Array.isArray(event.attendees) ? (event.attendees as unknown[]) : []),
   ] as ({ email?: string; displayName?: string } | undefined)[];
   const text = [
     event.summary,
