@@ -90,7 +90,10 @@ export default function Clients() {
             className="w-64 rounded-md border border-stone-300 px-3 py-1.5 text-sm"
             placeholder="e.g. Claude"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              create.reset();
+            }}
           />
           <button
             disabled={!name.trim() || create.isPending}
@@ -99,6 +102,9 @@ export default function Clients() {
             Create key
           </button>
         </form>
+        {create.error && (
+          <p className="mt-2 text-sm text-red-700">{create.error.message}</p>
+        )}
         {keyFile && (
           <div className="mt-3 space-y-2">
             <div className="flex gap-3 text-sm">

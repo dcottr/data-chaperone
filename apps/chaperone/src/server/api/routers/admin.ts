@@ -353,7 +353,7 @@ export const clientsRouter = createTRPCRouter({
           .replace(/^-|-$/g, "") || "client";
       const clientEmail = `${slug}@hooli-chaperone.iam.gserviceaccount.com`;
       const key = newKeyPair();
-      await ctx
+      const inserted = await ctx
         .getDb()
         .insert(chaperoneClient)
         .values({
@@ -362,7 +362,15 @@ export const clientsRouter = createTRPCRouter({
           keyId: key.keyId,
           publicKey: key.publicKey,
           allowedScopes: ["https://www.googleapis.com/auth/calendar.readonly"],
+        })
+        .onConflictDoNothing({ target: chaperoneClient.clientEmail })
+        .returning({ id: chaperoneClient.id });
+      if (inserted.length === 0) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `A client with the account ${clientEmail} already exists. Pick another name.`,
         });
+      }
       return clientKeyFile({
         clientEmail,
         keyId: key.keyId,
