@@ -149,6 +149,26 @@ export type UpstreamResponse = {
 const CACHE_TTL_MS = 15_000;
 
 /**
+ * Parameters that don't change what Google returns once Chaperone has parsed
+ * it: `alt=json` is the default, and `prettyPrint` is only whitespace.
+ */
+const NO_EFFECT = (k: string, v: string) =>
+  k === "prettyPrint" || (k === "alt" && v === "json");
+
+/**
+ * The query in one canonical form (sorted, no-effect parameters dropped), so
+ * the same request written differently is one cache entry.
+ */
+export function normalizedQuery(params: URLSearchParams): string {
+  const kept = [...params]
+    .filter(([k, v]) => !NO_EFFECT(k, v))
+    .sort(([a, x], [b, y]) =>
+      a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0,
+    );
+  return kept.length ? `?${new URLSearchParams(kept).toString()}` : "";
+}
+
+/**
  * GET from Google as `subject`. Raw responses are cached per (subject, URL)
  * and policy is applied on every read, so one user's view is never served
  * to another and rule changes apply to cached data immediately.
@@ -159,7 +179,7 @@ export async function upstreamGet(
   subject: string,
   trace: Trace,
 ): Promise<UpstreamResponse> {
-  const url = `${googleBaseUrl()}${path}?${params.toString()}`;
+  const url = `${googleBaseUrl()}${path}${normalizedQuery(params)}`;
   const cacheKey = `upstream:${subject}:${url}`;
   const cached = cacheGet<UpstreamResponse>(cacheKey);
   if (cached) {
