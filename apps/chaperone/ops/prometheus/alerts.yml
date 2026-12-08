@@ -1,0 +1,82 @@
+# Alert rules a security / IT team would page on for Chaperone.
+#
+# severity: page   -> Alertmanager routes to PagerDuty or Opsgenie (wakes someone)
+# severity: ticket -> Slack / email, look at it during working hours
+#
+# Counters are per instance and reset when an instance restarts; every rule
+# uses rate()/increase(), which handle resets.
+
+groups:
+  - name: chaperone
+    rules:
+      - alert: ChaperoneDown
+        expr: up{job="chaperone"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "Chaperone {{ $labels.instance }} is not answering scrapes"
+          description: "Third-party apps can't reach Google Calendar through this instance."
+
+      - alert: ChaperonePolicyErrors
+        # Any hook failure means requests are failing closed with 500s.
+        expr: increase(chaperone_policy_errors_total[5m]) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "Chaperone could not evaluate its policy ({{ $value | humanize }} in 5m)"
+          description: "A hook errored or timed out; affected requests got 500 policyError. Check Traces for 'pipeline error'."
+
+      - alert: ChaperoneUpstreamUnavailable
+        # Share of requests that got 502 because Google could not be reached.
+        expr: |
+          sum(rate(chaperone_requests_total{status="502"}[5m]))
+            / clamp_min(sum(rate(chaperone_requests_total[5m])), 1e-9) > 0.05
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 5% of Chaperone requests can't reach Google"
+          description: "See chaperone_upstream_errors_total by kind (unreachable, token_5xx, api_5xx)."
+
+      - alert: ChaperoneOverheadHigh
+        # Latency target: p95 of time Chaperone adds is at most 50ms.
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(chaperone_request_overhead_seconds_bucket[10m]))
+          ) > 0.05
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Chaperone p95 overhead is {{ $value | humanizeDuration }} (target 50ms)"
+
+      - alert: ChaperoneDenialSpike
+        # Denials well above their usual rate: a misbehaving client, a
+        # broken rule, or someone probing for data they shouldn't see.
+        expr: |
+          sum by (rule) (rate(chaperone_denials_total[10m])) > 0.2
+            and
+          sum by (rule) (rate(chaperone_denials_total[10m]))
+            > 3 * sum by (rule) (rate(chaperone_denials_total[1d] offset 10m))
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Denials by {{ $labels.rule }} are 3x their daily rate"
+
+      - alert: ChaperoneRateLimited
+        expr: sum by (client) (increase(chaperone_requests_total{status="429"}[10m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.client }} is hitting Chaperone's rate limit"
+
+      - alert: ChaperoneDatabaseUnreachable
+        # Policy and alerts live in Postgres; without it new requests fail.
+        expr: chaperone_metrics_db_up == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "Chaperone {{ $labels.instance }} can't read Postgres"

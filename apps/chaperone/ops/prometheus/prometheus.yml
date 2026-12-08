@@ -1,0 +1,34 @@
+# Minimal Prometheus config for scraping Chaperone.
+#
+#   prometheus --config.file=prometheus.yml
+#
+# Counters are per Chaperone instance. Scrape each long-lived instance
+# (container, VM) directly; on Vercel, serverless instances come and go and a
+# scrape only sees whichever one answered, so use OpenTelemetry push there.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+# Alertmanager turns firing alerts into pages. Route `severity: page` to
+# PagerDuty (pagerduty_configs) or Opsgenie (opsgenie_configs) and
+# `severity: ticket` to Slack or email; see alertmanager.yml in your setup.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["localhost:9093"]
+
+scrape_configs:
+  - job_name: chaperone
+    metrics_path: /metrics
+    # Needed when Chaperone has METRICS_TOKEN set.
+    # authorization:
+    #   type: Bearer
+    #   credentials_file: /etc/prometheus/chaperone-metrics-token
+    static_configs:
+      - targets: ["localhost:3000"]
+        labels:
+          deployment: hooli
