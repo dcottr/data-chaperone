@@ -1,0 +1,110 @@
+{
+  "id": "6397f3ad-3e29-4ade-8305-b95583bf2275",
+  "prevId": "ae06fd00-aff3-4c59-9dd3-201820d210a8",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.thirdparty_calendar": {
+      "name": "thirdparty_calendar",
+      "schema": "",
+      "columns": {
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "thirdparty_calendar_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "capacity": {
+          "name": "capacity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.thirdparty_connection": {
+      "name": "thirdparty_connection",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "api_root": {
+          "name": "api_root",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_file": {
+          "name": "key_file",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "act_as": {
+          "name": "act_as",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.thirdparty_calendar_kind": {
+      "name": "thirdparty_calendar_kind",
+      "schema": "public",
+      "values": [
+        "room",
+        "user"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -2,7 +2,7 @@
 
 Chaperone lets you give a third-party tool access to your Google Workspace data while you keep full control. You decide, rule by rule, what the tool can see and change. Alerts and monitoring show you what it pulls and does. You run Chaperone yourself, and the tool connects to it instead of to Google.
 
-> **Status:** proof of concept. This README describes the design. A working demo with a simulated Google Workspace, Chaperone itself and a sample integrator is in progress. Only Google Calendar is implemented so far.
+> **Status:** proof of concept. A working demo runs a simulated Google Workspace, Chaperone itself and a sample integrator (Zynq). Only Google Calendar's `events.list` is implemented so far. Developer notes are at the end of this file.
 
 ## The problem
 
@@ -88,3 +88,88 @@ That makes the "prove you aren't pulling sensitive data" conversation concrete: 
 **Does it slow things down?** It adds one network hop and the time to evaluate your rules. Push notifications (Google telling the vendor that a calendar changed) also go through Chaperone, so events you've hidden don't even trigger a notification.
 
 **What's supported?** Google Calendar so far, starting with listing events. The design covers Google Workspace APIs generally; Microsoft 365 follows the same pattern but isn't planned yet.
+
+---
+
+## For developers
+
+### The demo
+
+Three separate apps, each deployed as its own Vercel project on its own domain, so the domain swap in the demo is real:
+
+| System | What it is |
+| ------ | ---------- |
+| **Fake Google** | Calendar v3 and the OAuth token endpoint, with a control panel for seeded calendars, rooms, events and failure toggles |
+| **Chaperone** | The proxy, plus an admin dashboard for rules, hooks, traces, call volumes, cache and alerts |
+| **Third party** | A sample integrator (seeded as "Zynq") that calls Calendar only through Chaperone; it never holds a Google credential |
+
+Supported so far: `events.list` (REST and MCP). Other operations, batch requests and risky parameters (`q`, `fields`, `maxAttendees`) are refused until each is handled.
+
+A **DEMO** overlay in the bottom-right of every app resets all three to the seeded demo (keys and logins are kept), so a presenter can run scenarios back to back. `DEMO_RESET=off` / `NEXT_PUBLIC_DEMO_OVERLAY=off` turn it off.
+
+### MCP server
+
+Chaperone also speaks [MCP](https://modelcontextprotocol.io) at `POST /mcp` (Streamable HTTP, JSON responses), so an AI agent can read Hooli calendars under the same policy as any other client. One tool for now: `list_events` (`calendarId`, `timeMin`, `timeMax`, `maxResults`). It runs the exact code path of `GET .../events`, so the same rules deny, drop, scrub and pseudonymize.
+
+The agent authenticates with a normal Chaperone access token, so token rules still apply (no agent can act as the CEO). To get one and a ready-made client config:
+
+```bash
+cd apps/chaperone && pnpm mcp:config --as alice@hooli.com
+```
+
+It prints a `claude mcp add --transport http ...` command and an `.mcp.json` block. Tokens last an hour; run it again to refresh.
+
+Chaperone monitors its own MCP server: every MCP message is a trace (`mcp.initialize`, `mcp.tools/list`, `mcp.tools/call:list_events`) marked with an MCP badge. These traces feed the dashboard, the "new endpoint" alerts and rules, and a rule can target agents with `op.channel = mcp`.
+
+### Code layout
+
+One repo, three independent apps. They share no code and no tables, and talk to each other only over HTTP, like the real systems would:
+
+```
+apps/google/       fake Google: Calendar v3, OAuth token endpoint, control panel
+apps/chaperone/    the middleware: proxy, hooks, rules, admin dashboard
+  src/server/chaperone/rule-types.ts   condition / action shapes for UI rules
+  src/server/chaperone/cache.ts        in-memory placeholder cache (TODO: Redis/KV)
+apps/thirdparty/   sample integrator (seeded as "Zynq")
+```
+
+Each app has its own `src/server/db/schema/`, its own `drizzle/` migrations and its own `DATABASE_URL`.
+
+Request traces are kept in memory per instance and printed as JSON log lines; they move to a log store later and never go to Postgres. Only alert and endpoint-usage metadata lives in the database. Prometheus metrics are at `GET /metrics` (optional `METRICS_TOKEN`), with example alert rules in `apps/chaperone/ops/prometheus/`.
+
+### Stack
+
+Next.js (App Router, rendered in the browser) with tRPC, Drizzle and Tailwind, deployed on Vercel. Postgres is on Neon.
+
+### Development
+
+```bash
+pnpm install
+```
+
+Copy `.env.example` to `.env` in each app under `apps/`, then run all three (Chaperone on :3000, Google on :3001, third party on :3002):
+
+```bash
+pnpm dev
+```
+
+`DATABASE_URL` is optional until a page needs the database.
+
+- `pnpm check`: lint and typecheck every app
+- `pnpm test`: unit and seed-policy tests (`pnpm --dir apps/chaperone test:e2e` runs the leak probe against the running apps)
+- `pnpm db:seed` inside an app: reset it to the demo data with new keys (Chaperone's writes `.seed-keys/zynq.json`, Google's writes `.seed-keys/chaperone.json`)
+- `pnpm db:generate` inside an app: generate a migration after changing its schema. Commit the result.
+- `pnpm db:migrate` inside an app: apply its migrations
+
+### Deployment
+
+Each app is its own Vercel project, with its root directory set to its folder:
+
+| App | Vercel project | Production |
+| --- | -------------- | ---------- |
+| Chaperone | `data-chaperone` | https://data-chaperone.vercel.app |
+| Fake Google | `data-chaperone-google` | https://data-chaperone-google.vercel.app |
+| Third party | `data-chaperone-thirdparty` | https://data-chaperone-thirdparty.vercel.app |
+
+- Merging to `main` deploys all three to production, and every branch gets previews.
+- Planned, not wired up yet: migrations applied during the Vercel build, and Neon database branches for previews only.
