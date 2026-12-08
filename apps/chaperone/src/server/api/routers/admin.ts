@@ -2,7 +2,6 @@ import { TRPCError } from "@trpc/server";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { env } from "~/env";
 import {
   checkPassword,
   clearedSessionCookie,
