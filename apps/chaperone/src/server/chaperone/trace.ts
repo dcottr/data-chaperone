@@ -158,6 +158,13 @@ export class Trace {
     observeUsage(event.client, event.operation);
     const headers = new Headers(res.headers);
     headers.set("x-chaperone-trace", this.id);
+    // An opaque denial is a 404 that must look exactly like Google's own, so
+    // no 404 carries the decision, item counts or timing: those would tell
+    // the two apart (denied vs allowed, upstream;dur=0). Only the random
+    // trace id is kept, so admins can still find the call in the dashboard.
+    if (res.status === 404) {
+      return new Response(res.body, { status: res.status, headers });
+    }
     headers.set("x-chaperone-decision", decision);
     headers.set(
       "x-chaperone-instance",

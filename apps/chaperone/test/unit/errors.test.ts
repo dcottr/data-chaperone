@@ -43,6 +43,46 @@ describe("denials", () => {
     assert.equal(t.event.denyRule, "rules");
   });
 
+  // Regression: opaque denials said `x-chaperone-decision: denied` and
+  // `upstream;dur=0`, while Google's own 404 said `allowed` with real timing.
+  test("an opaque denial and Google's own 404 carry the same headers", async () => {
+    const denied = trace();
+    const opaque = denied.finish(
+      denialResponse(
+        { type: "deny", reason: "Exec", disclosure: "opaque", by: "rules" },
+        denied,
+      ),
+      "denied",
+    );
+    const passed = trace();
+    passed.event.itemsIn = 0;
+    const google = passed.finish(
+      new Response(GOOGLE_404, {
+        status: 404,
+        headers: { "content-type": "application/json; charset=UTF-8" },
+      }),
+      "allowed",
+    );
+    const names = (r: Response) => [...r.headers.keys()].sort();
+    assert.deepEqual(names(opaque), names(google));
+    for (const h of [
+      "x-chaperone-decision",
+      "server-timing",
+      "x-chaperone-items",
+    ]) {
+      assert.equal(opaque.headers.get(h), null, h);
+    }
+    assert.ok(opaque.headers.get("x-chaperone-trace"));
+    assert.equal(await opaque.text(), await google.text());
+  });
+
+  test("allowed responses still carry the diagnostic headers", () => {
+    const t = trace();
+    const res = t.finish(Response.json({ items: [] }), "allowed");
+    assert.equal(res.headers.get("x-chaperone-decision"), "allowed");
+    assert.match(res.headers.get("server-timing") ?? "", /upstream;dur=/);
+  });
+
   test("an explained denial is a 403 with the rule's reason", async () => {
     const res = denialResponse(
       {
