@@ -11,6 +11,8 @@ export const env = createEnv({
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
+    /** "off" disables POST /api/demo/reset. */
+    DEMO_RESET: z.string().optional(),
   },
 
   /**
@@ -19,7 +21,10 @@ export const env = createEnv({
    * `NEXT_PUBLIC_`.
    */
   client: {
-    // NEXT_PUBLIC_CLIENTVAR: z.string(),
+    /** Where the demo overlay sends "reset all"; defaults to http://localhost:3000. */
+    NEXT_PUBLIC_CHAPERONE_URL: z.string().url().optional(),
+    /** "off" hides the demo overlay. */
+    NEXT_PUBLIC_DEMO_OVERLAY: z.string().optional(),
   },
 
   /**
@@ -29,7 +34,9 @@ export const env = createEnv({
   runtimeEnv: {
     DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
-    // NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,
+    DEMO_RESET: process.env.DEMO_RESET,
+    NEXT_PUBLIC_CHAPERONE_URL: process.env.NEXT_PUBLIC_CHAPERONE_URL,
+    NEXT_PUBLIC_DEMO_OVERLAY: process.env.NEXT_PUBLIC_DEMO_OVERLAY,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially
