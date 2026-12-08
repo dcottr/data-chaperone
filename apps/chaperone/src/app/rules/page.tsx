@@ -475,7 +475,8 @@ function RuleEditor({
           <span className="text-stone-600">Condition</span>
           <span className="ml-2 text-xs text-stone-400">
             {"{all|any: [...]}, {not: ...}, {path, op, value}"}. Paths:
-            actor.email, client.name, op.calendarId, event.organizer.email,
+            actor.email, client.name, op.name, op.calendarId, op.channel
+            (rest|mcp), op.tool, event.organizer.email,
             event.attendees[*].email. <code>null</code> = always.
           </span>
           <textarea

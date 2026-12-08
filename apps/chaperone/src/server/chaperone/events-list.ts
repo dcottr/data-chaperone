@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 
-import { authenticate } from "./client-auth";
+import { authenticate, type AuthedClient } from "./client-auth";
 import { denialResponse } from "./deny";
 import { errors } from "./errors";
 import { baseContext, PolicyError, runEvent, runGate } from "./pipeline";
 import { loadPolicy } from "./policy";
-import { Trace } from "./trace";
+import { Trace, type Channel, type Decision } from "./trace";
 import { upstreamGet, UpstreamError } from "./upstream";
 
 /**
@@ -39,20 +39,50 @@ export async function handleEventsList(
   if (auth === "missing") return trace.finish(errors.loginRequired(), "denied");
   if (auth === "invalid")
     return trace.finish(errors.invalidCredentials(), "denied");
+  const out = await listEvents(trace, auth, {
+    calendarId: rawCalendarId,
+    params: [...new URL(req.url).searchParams],
+    channel: "rest",
+  });
+  return trace.finish(out.response, out.decision);
+}
+
+export type ListEventsResult = { response: Response; decision: Decision };
+
+/**
+ * The one policy path for events.list, shared by the REST endpoint and the
+ * MCP `list_events` tool so they can't drift: default-deny parameters,
+ * request-phase gate, the upstream call, then per-event hooks. Returns the
+ * Google-shaped response; the caller finishes the trace and adapts it.
+ */
+export async function listEvents(
+  trace: Trace,
+  auth: AuthedClient,
+  input: {
+    calendarId: string;
+    params: Iterable<[string, string]>;
+    channel: Channel;
+    tool?: string;
+  },
+): Promise<ListEventsResult> {
+  const done = (response: Response, decision: Decision) => ({
+    response,
+    decision,
+  });
+  const rawCalendarId = input.calendarId;
   trace.event.client = { id: auth.client.id, name: auth.client.name };
   trace.event.subject = auth.subject;
 
   const calendarId = (
     rawCalendarId === "primary" ? auth.subject : rawCalendarId
   ).toLowerCase();
-  const url = new URL(req.url);
   const params: Record<string, string> = {};
-  for (const [k, v] of url.searchParams) {
+  for (const [k, v] of input.params) {
     if (!FORWARDED.has(k)) {
       trace.step({ kind: "parse", ref: k, outcome: "refused" });
       trace.event.denyRule = "chaperone:parameters";
       trace.event.denyReason = `Parameter '${k}' is not supported through Chaperone.`;
-      return trace.finish(
+      return done(
         errors.policyDenied(
           `Parameter '${k}' is not supported through Chaperone yet.`,
           "parameterNotAllowed",
@@ -69,7 +99,13 @@ export async function handleEventsList(
     {
       client: auth.client,
       actor: { email: auth.subject },
-      op: { name: "events.list", calendarId, params },
+      op: {
+        name: "events.list",
+        channel: input.channel,
+        ...(input.tool && { tool: input.tool }),
+        calendarId,
+        params,
+      },
       policy,
     },
     trace,
@@ -77,7 +113,7 @@ export async function handleEventsList(
 
   try {
     const denial = await runGate("request", ctx, trace);
-    if (denial) return trace.finish(denialResponse(denial, trace), "denied");
+    if (denial) return done(denialResponse(denial, trace), "denied");
 
     let upstream;
     try {
@@ -100,14 +136,14 @@ export async function handleEventsList(
           });
           trace.event.denyRule = "google";
           trace.event.denyReason = `Google refused to act as ${auth.subject}: ${detail}`;
-          return trace.finish(errors.subjectRefused(auth.subject), "denied");
+          return done(errors.subjectRefused(auth.subject), "denied");
         }
         trace.step({
           kind: "upstream",
           ref: "google",
           outcome: `failed ${e.status}`,
         });
-        return trace.finish(errors.upstreamUnavailable(), "error");
+        return done(errors.upstreamUnavailable(), "error");
       }
       trace.step({
         kind: "upstream",
@@ -115,7 +151,7 @@ export async function handleEventsList(
         outcome: "unreachable",
         detail: e instanceof Error ? e.message : String(e),
       });
-      return trace.finish(errors.upstreamUnavailable(), "error");
+      return done(errors.upstreamUnavailable(), "error");
     }
 
     // Google's own errors pass through unchanged, with Chaperone's headers.
@@ -124,7 +160,7 @@ export async function handleEventsList(
       typeof upstream.body !== "object" ||
       upstream.body === null
     ) {
-      return trace.finish(
+      return done(
         new Response(JSON.stringify(upstream.body), {
           status: upstream.status,
           headers: { "content-type": upstream.contentType },
@@ -143,7 +179,7 @@ export async function handleEventsList(
     for (const item of items) {
       const result = await runEvent(ctx, item, trace);
       if (result.type === "deny")
-        return trace.finish(denialResponse(result.denial, trace), "denied");
+        return done(denialResponse(result.denial, trace), "denied");
       if (result.type === "drop") {
         dropped++;
         continue;
@@ -160,7 +196,7 @@ export async function handleEventsList(
     // Our own ETag over what the client actually receives, so changes to
     // hidden data are not revealed through Google's.
     result.etag = `"${createHash("sha256").update(JSON.stringify(out)).digest("hex").slice(0, 16)}"`;
-    return trace.finish(
+    return done(
       Response.json(result, {
         headers: { "content-type": "application/json; charset=UTF-8" },
       }),
@@ -174,7 +210,7 @@ export async function handleEventsList(
       outcome: "error",
       detail: e.message,
     });
-    return trace.finish(errors.policyError(), "error");
+    return done(errors.policyError(), "error");
   }
 }
 

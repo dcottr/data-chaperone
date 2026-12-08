@@ -21,7 +21,17 @@ export function DecisionBadge({
 
 export function calendarOf(t: TraceRow) {
   const m = /\/calendars\/([^/]+)\//.exec(t.path);
-  return m ? shortCalendar(decodeURIComponent(m[1]!)) : "";
+  if (m) return shortCalendar(decodeURIComponent(m[1]!));
+  // MCP tool calls carry the calendar as an argument, not in the path.
+  return t.query.calendarId ? shortCalendar(t.query.calendarId) : "";
+}
+
+export function McpBadge() {
+  return (
+    <span className="mr-1.5 inline-flex rounded bg-violet-100 px-1.5 py-0.5 font-sans text-[10px] font-medium text-violet-800 ring-1 ring-violet-200">
+      MCP
+    </span>
+  );
 }
 
 export function TraceTable({
@@ -68,7 +78,10 @@ export function TraceTable({
               {t.client?.name ?? <span className="text-stone-400">—</span>}
             </td>
             <td className="text-stone-600">{t.subject ?? "—"}</td>
-            <td className="font-mono text-xs">{t.operation}</td>
+            <td className="font-mono text-xs">
+              {t.channel === "mcp" && <McpBadge />}
+              {t.channel === "mcp" ? t.operation.slice(4) : t.operation}
+            </td>
             <td className="text-xs text-stone-600">{calendarOf(t)}</td>
             <td>
               <DecisionBadge decision={t.decision} />

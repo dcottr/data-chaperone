@@ -18,7 +18,8 @@
     "preview": "next build && next start",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "db:seed": "tsx --env-file-if-exists=.env src/server/seed/cli.ts"
+    "db:seed": "tsx --env-file-if-exists=.env src/server/seed/cli.ts",
+    "mcp:config": "tsx scripts/mcp-config.ts"
   },
   "dependencies": {
     "@t3-oss/env-nextjs": "^0.12.0",

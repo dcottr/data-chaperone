@@ -108,7 +108,11 @@ export async function handleToken(req: Request): Promise<Response> {
     {
       client: { id: client.id, name: client.name, email: client.clientEmail },
       actor: { email: subject },
-      op: { name: "token", params: { scope: scopes.join(" ") } },
+      op: {
+        name: "token",
+        channel: "rest",
+        params: { scope: scopes.join(" ") },
+      },
       policy,
     },
     trace,

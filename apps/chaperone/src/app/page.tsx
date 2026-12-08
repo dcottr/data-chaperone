@@ -7,7 +7,7 @@ import { Card } from "~/app/_components/shell";
 import { DecisionBars, LatencyLines, SplitBar } from "~/app/_components/charts";
 import { ms, pct, shortCalendar } from "~/app/_components/format";
 import { TraceDetail } from "~/app/_components/trace-detail";
-import { TraceTable } from "~/app/_components/trace-table";
+import { McpBadge, TraceTable } from "~/app/_components/trace-table";
 import { api } from "~/trpc/react";
 
 const WINDOWS = [
@@ -275,7 +275,16 @@ function Breakdown({ rows }: { rows: Row[] }) {
       {rows.slice(0, 8).map((r) => (
         <li key={r.key}>
           <div className="flex justify-between text-xs">
-            <span className="truncate">{r.key}</span>
+            <span className="truncate">
+              {r.key.startsWith("mcp.") ? (
+                <>
+                  <McpBadge />
+                  {r.key.slice(4)}
+                </>
+              ) : (
+                r.key
+              )}
+            </span>
             <span className="text-stone-500">{r.total}</span>
           </div>
           <SplitBar row={r} max={max} />

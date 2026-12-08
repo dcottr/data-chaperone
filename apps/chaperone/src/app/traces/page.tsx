@@ -13,9 +13,10 @@ export default function Traces() {
   const [decision, setDecision] = useState<
     (typeof DECISIONS)[number] | undefined
   >();
+  const [mcpOnly, setMcpOnly] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const traces = api.dashboard.traces.useQuery(
-    { decision, limit: 200 },
+    { decision, channel: mcpOnly ? "mcp" : undefined, limit: 200 },
     { refetchInterval: 2000 },
   );
   return (
@@ -37,6 +38,13 @@ export default function Traces() {
             {d}
           </button>
         ))}
+        <button
+          onClick={() => setMcpOnly((v) => !v)}
+          title="Only calls that came in through Chaperone's MCP server"
+          className={`ml-2 rounded-full px-3 py-1 text-sm ${mcpOnly ? "bg-violet-700 text-white" : "bg-white text-violet-800 ring-1 ring-violet-200"}`}
+        >
+          MCP only
+        </button>
         <span className="ml-auto text-xs text-stone-400">
           Newest first · this instance&apos;s last 5,000 calls
         </span>

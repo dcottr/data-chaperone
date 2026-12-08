@@ -28,6 +28,20 @@ Three separate apps, each deployed as its own Vercel project on its own domain, 
 
 The first endpoint to be supported is `events.list`.
 
+## MCP server
+
+Chaperone also speaks [MCP](https://modelcontextprotocol.io) at `POST /mcp` (Streamable HTTP, JSON responses), so an AI agent can read Hooli calendars under the same policy as any other client. One tool for now: `list_events` (`calendarId`, `timeMin`, `timeMax`, `maxResults`). It runs the exact code path of `GET .../events`, so the same rules deny, drop, scrub and pseudonymize.
+
+The agent authenticates with a normal Chaperone access token, so token rules still apply (no agent can act as the CEO). To get one and a ready-made client config:
+
+```bash
+cd apps/chaperone && pnpm mcp:config --as alice@hooli.com
+```
+
+It prints a `claude mcp add --transport http ...` command and an `.mcp.json` block. Tokens last an hour; run it again to refresh.
+
+Chaperone monitors its own MCP server: every MCP message is a trace (`mcp.initialize`, `mcp.tools/list`, `mcp.tools/call:list_events`) marked with an MCP badge. These traces feed the dashboard, the "new endpoint" alerts and rules, and a rule can target agents with `op.channel = mcp`.
+
 ## Code layout
 
 One repo, three independent apps. They share no code and no tables, and talk to each other only over HTTP, like the real systems would:
