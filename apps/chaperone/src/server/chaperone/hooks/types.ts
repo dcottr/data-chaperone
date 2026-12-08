@@ -1,4 +1,5 @@
 import type { PolicyState } from "../policy";
+import type { Channel } from "../trace";
 
 export type Phase = "token" | "request" | "event";
 
@@ -7,8 +8,18 @@ export type HookContext = {
   client: { id: string; name: string; email: string };
   /** The user the client is acting as. */
   actor: { email: string };
-  /** The operation, e.g. `events.list`, with its calendar and parameters. */
-  op: { name: string; calendarId?: string; params: Record<string, string> };
+  /**
+   * The operation, e.g. `events.list`, with its calendar and parameters.
+   * `channel` is how the client came in (`rest` or `mcp`); MCP tool calls
+   * also carry the tool name, e.g. `list_events`.
+   */
+  op: {
+    name: string;
+    channel: Channel;
+    tool?: string;
+    calendarId?: string;
+    params: Record<string, string>;
+  };
   now: { iso: string; hour: number; weekday: number };
   config: Record<string, unknown>;
   policy: PolicyState;

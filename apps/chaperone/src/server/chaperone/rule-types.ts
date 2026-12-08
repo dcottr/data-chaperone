@@ -9,7 +9,10 @@ export type Value = string | number | boolean | null | Value[];
  * A boolean expression over the request context. Paths read from:
  * - `actor.*`   the user being impersonated (`actor.email`)
  * - `client.*`  the third party (`client.name`)
- * - `op.*`      the operation (`op.name`, `op.calendarId`, `op.params.*`)
+ * - `op.*`      the operation (`op.name`, `op.calendarId`, `op.params.*`),
+ *               `op.channel` (`rest` or `mcp`) and, for MCP tool calls,
+ *               `op.tool` (`list_events`). MCP's own methods run the
+ *               request phase as `op.name` = `mcp.initialize`, `mcp.tools/list`.
  * - `event.*`   the event, in `event`-phase rules (Google's field names)
  * - `body.*`    the request body on writes
  *

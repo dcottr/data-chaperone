@@ -37,6 +37,7 @@ export async function previewEvents(opts: {
       actor: { email: opts.subject },
       op: {
         name: "events.list",
+        channel: "rest",
         calendarId: opts.calendarId.toLowerCase(),
         params: Object.fromEntries(params),
       },

@@ -157,7 +157,10 @@ export function computeStats(traces: readonly TraceEvent[], windowMin: number) {
     byInstance: group((t) => `${t.instance} → Google ${t.googleRegion}`),
     byCalendar: group(
       (t) => t.query.calendarId ?? calendarOf(t.path) ?? "-",
-      (t) => t.operation !== "token",
+      // MCP's own methods (initialize, tools/list) have no calendar.
+      (t) =>
+        t.operation !== "token" &&
+        (t.channel !== "mcp" || !!t.query.calendarId),
     ).slice(0, 12),
     rules: [...ruleHits.values()].sort((a, b) => b.events - a.events),
     anomalies: detectAnomalies(traces, now),

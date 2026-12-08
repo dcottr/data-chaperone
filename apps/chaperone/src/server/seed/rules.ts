@@ -137,6 +137,32 @@ export const RULES: RuleSeed[] = [
     },
   },
   {
+    name: "Notify when an AI agent reads calendars over MCP",
+    phase: "request",
+    condition: {
+      all: [
+        { path: "op.channel", op: "eq", value: "mcp" },
+        { path: "op.name", op: "eq", value: "events.list" },
+      ],
+    },
+    action: {
+      type: "notify",
+      message:
+        "An AI agent is reading calendars through Chaperone's MCP server.",
+    },
+  },
+  {
+    name: "Block MCP for now (example, off)",
+    phase: "request",
+    enabled: false,
+    condition: { path: "op.channel", op: "eq", value: "mcp" },
+    action: {
+      type: "deny",
+      reason: "AI agents may not use Hooli calendars yet.",
+      disclosure: "explain",
+    },
+  },
+  {
     name: "Hide interview details (example, off)",
     phase: "event",
     enabled: false,

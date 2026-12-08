@@ -6,6 +6,9 @@ import type { StepInput } from "./hooks/types";
 
 export type Decision = "allowed" | "modified" | "denied" | "error";
 
+/** How the client reached Chaperone: Google's REST API, or the MCP server. */
+export type Channel = "rest" | "mcp";
+
 /** A breadcrumb, aggregated: one per (kind, ref, outcome) with the events it touched. */
 export type TraceStep = {
   kind: StepInput["kind"] | "auth" | "upstream" | "parse";
@@ -23,6 +26,7 @@ export type TraceEvent = {
   client: { id: string; name: string } | null;
   subject: string | null;
   operation: string;
+  channel: Channel;
   method: string;
   path: string;
   query: Record<string, string>;
@@ -81,6 +85,7 @@ export class Trace {
       client: null,
       subject: null,
       operation,
+      channel: "rest",
       method: req.method,
       path: url.pathname,
       query: Object.fromEntries(url.searchParams),
@@ -118,8 +123,12 @@ export class Trace {
     });
   }
 
-  /** Stamps Chaperone's headers on the response and records the trace. */
-  finish(res: Response, decision: Decision): Response {
+  /**
+   * Stamps Chaperone's headers on the response and records the trace.
+   * `status` overrides the recorded status when the HTTP one isn't the real
+   * outcome (MCP answers a denied tool call with HTTP 200).
+   */
+  finish(res: Response, decision: Decision, status = res.status): Response {
     const totalMs = performance.now() - this.started;
     const timing = {
       totalMs: round(totalMs),
@@ -133,7 +142,7 @@ export class Trace {
     const event: TraceEvent = {
       ...this.event,
       at: new Date().toISOString(),
-      status: res.status,
+      status,
       decision,
       timing,
       steps: [...this.steps.values()],

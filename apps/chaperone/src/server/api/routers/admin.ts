@@ -100,6 +100,7 @@ export const dashboardRouter = createTRPCRouter({
       z.object({
         decision: z.enum(["allowed", "modified", "denied", "error"]).optional(),
         client: z.string().optional(),
+        channel: z.enum(["rest", "mcp"]).optional(),
         limit: z.number().max(500).default(100),
       }),
     )
@@ -110,6 +111,7 @@ export const dashboardRouter = createTRPCRouter({
         const t = all[i]!;
         if (input.decision && t.decision !== input.decision) continue;
         if (input.client && t.client?.name !== input.client) continue;
+        if (input.channel && t.channel !== input.channel) continue;
         out.push(t);
       }
       return out;

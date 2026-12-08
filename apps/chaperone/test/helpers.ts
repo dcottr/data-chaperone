@@ -81,6 +81,7 @@ export function context(
     actor: { email: over.actor ?? "alice@hooli.com" },
     op: {
       name: "events.list",
+      channel: "rest",
       calendarId: over.calendarId ?? over.actor ?? "alice@hooli.com",
       params: over.params ?? {},
     },
