@@ -1,5 +1,6 @@
 import { observeUsage } from "./alerts";
 import { ulid } from "./crypto";
+import { recordTrace } from "./metrics";
 import { instanceInfo } from "./upstream";
 import type { StepInput } from "./hooks/types";
 
@@ -139,6 +140,7 @@ export class Trace {
       coldStart: this.coldStart,
     };
     record(event);
+    recordTrace(event);
     observeUsage(event.client, event.operation);
     const headers = new Headers(res.headers);
     headers.set("x-chaperone-trace", this.id);
