@@ -98,6 +98,13 @@ function redactToken(body: string) {
  */
 const clients = new Map<string, calendar_v3.Calendar>();
 
+/** Forget cached clients and their access tokens. Returns how many. */
+export function clearClientCache() {
+  const n = clients.size;
+  clients.clear();
+  return n;
+}
+
 function getCalendar(keyFile: KeyFile, subject: string) {
   const cacheKey = createHash("sha256")
     .update(JSON.stringify([keyFile, subject]))

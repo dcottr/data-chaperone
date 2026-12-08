@@ -13,19 +13,7 @@ import { thirdpartyCalendar, thirdpartyConnection } from "~/server/db/schema";
  */
 export async function seedThirdparty() {
   const db = getDb();
-  const chaperoneUrl = chaperoneBaseUrl();
-
-  const connections = [
-    {
-      name: "Hooli (via Chaperone)",
-      apiRoot: `${chaperoneUrl}/`,
-      keyFile: placeholderKeyFile(
-        "zynq@hooli-chaperone.iam.gserviceaccount.com",
-        `${chaperoneUrl}/token`,
-      ),
-      actAs: DEFAULT_ACT_AS,
-    },
-  ];
+  const connections = [seededConnection()];
 
   await db.transaction(async (tx) => {
     await tx.delete(thirdpartyConnection);
@@ -46,6 +34,26 @@ export async function seedThirdparty() {
 }
 
 const DEFAULT_ACT_AS = "alice@hooli.com";
+
+/** Name, API root and default user of the seeded connection: no key. */
+export function seededConnectionSettings() {
+  return {
+    name: "Hooli (via Chaperone)",
+    apiRoot: `${chaperoneBaseUrl()}/`,
+    actAs: DEFAULT_ACT_AS,
+  };
+}
+
+/** The seeded connection, with a fresh placeholder key. */
+export function seededConnection() {
+  return {
+    ...seededConnectionSettings(),
+    keyFile: placeholderKeyFile(
+      "zynq@hooli-chaperone.iam.gserviceaccount.com",
+      `${chaperoneBaseUrl()}/token`,
+    ),
+  };
+}
 
 /**
  * Zynq's own records of Hooli's people and rooms. They mirror the fake
@@ -78,7 +86,7 @@ const ROOMS = [
 const roomId = (key: string) =>
   `c_188${createHash("sha256").update(`hooli-room-${key}`).digest("hex").slice(0, 24)}@resource.calendar.google.com`;
 
-const CALENDARS: (typeof thirdpartyCalendar.$inferInsert)[] = [
+export const CALENDARS: (typeof thirdpartyCalendar.$inferInsert)[] = [
   ...USERS.map((name) => ({
     calendarId: `${name.split(" ")[0]!.toLowerCase()}@hooli.com`,
     kind: "user" as const,
