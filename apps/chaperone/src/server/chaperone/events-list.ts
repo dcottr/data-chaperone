@@ -89,6 +89,19 @@ export async function handleEventsList(
       );
     } catch (e) {
       if (e instanceof UpstreamError) {
+        // Only the token exchange throws: Google's API errors pass through below.
+        if (e.status >= 400 && e.status < 500) {
+          const detail = googleTokenError(e.body);
+          trace.step({
+            kind: "upstream",
+            ref: "google",
+            outcome: "refused user",
+            detail,
+          });
+          trace.event.denyRule = "google";
+          trace.event.denyReason = `Google refused to act as ${auth.subject}: ${detail}`;
+          return trace.finish(errors.subjectRefused(auth.subject), "denied");
+        }
         trace.step({
           kind: "upstream",
           ref: "google",
@@ -177,4 +190,17 @@ export function handleUnsupported(req: Request, operation: string): Response {
     ),
     "denied",
   );
+}
+
+/** Google's OAuth error, e.g. "invalid_grant: Invalid email or User ID". */
+function googleTokenError(body: string) {
+  try {
+    const j = JSON.parse(body) as {
+      error?: string;
+      error_description?: string;
+    };
+    return [j.error, j.error_description].filter(Boolean).join(": ");
+  } catch {
+    return body.slice(0, 200);
+  }
 }

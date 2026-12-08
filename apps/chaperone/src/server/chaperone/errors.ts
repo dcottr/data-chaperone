@@ -66,6 +66,22 @@ export const errors = {
       },
       "INTERNAL",
     ),
+  /**
+   * Google refused to let Chaperone's delegated credential act as this user
+   * (unknown user, suspended, or outside the delegation). A 403, not a 502:
+   * retrying won't help, and the caller should know it's about the user.
+   */
+  subjectRefused: (subject: string) =>
+    apiError(
+      403,
+      `Google refused to let Chaperone act as ${subject}.`,
+      {
+        message: "Google refused the delegated user",
+        domain: "chaperone",
+        reason: "subjectRefused",
+      },
+      "PERMISSION_DENIED",
+    ),
   upstreamUnavailable: () =>
     apiError(
       502,
