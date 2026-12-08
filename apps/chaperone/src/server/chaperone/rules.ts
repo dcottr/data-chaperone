@@ -14,6 +14,18 @@ export function conditionPaths(cond: Condition | null | undefined): string[] {
 const asArray = (v: Value | undefined): Value[] =>
   Array.isArray(v) ? v : v === undefined ? [] : [v];
 
+/** Patterns compile once, not once per event. */
+const patterns = new Map<string, RegExp>();
+function pattern(source: string) {
+  let re = patterns.get(source);
+  if (!re) {
+    re = new RegExp(source, "i");
+    if (patterns.size > 500) patterns.clear();
+    patterns.set(source, re);
+  }
+  return re;
+}
+
 const lower = (v: unknown) => (typeof v === "string" ? v.toLowerCase() : v);
 
 function test(op: string, actual: unknown, expected: Value | undefined) {
@@ -32,7 +44,7 @@ function test(op: string, actual: unknown, expected: Value | undefined) {
       return (
         typeof actual === "string" &&
         typeof expected === "string" &&
-        new RegExp(expected, "i").test(actual)
+        pattern(expected).test(actual)
       );
     case "exists":
       return actual !== undefined && actual !== null;

@@ -28,6 +28,8 @@ export const env = createEnv({
     THIRDPARTY_URL: z.string().url().optional(),
     /** "off" disables the demo reset endpoints. */
     DEMO_RESET: z.enum(["on", "off"]).default("on"),
+    /** Bearer token for `GET /metrics`. Unset leaves the endpoint open. */
+    METRICS_TOKEN: z.string().min(16).optional(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -57,6 +59,7 @@ export const env = createEnv({
     SESSION_SECRET: process.env.SESSION_SECRET,
     THIRDPARTY_URL: process.env.THIRDPARTY_URL,
     DEMO_RESET: process.env.DEMO_RESET,
+    METRICS_TOKEN: process.env.METRICS_TOKEN,
     NEXT_PUBLIC_DEMO_OVERLAY: process.env.NEXT_PUBLIC_DEMO_OVERLAY,
     NODE_ENV: process.env.NODE_ENV,
     // NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,

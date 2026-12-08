@@ -17,7 +17,29 @@ export const conditionSchema: z.ZodType<Condition> = z.lazy(() =>
         op: z.enum(["eq", "in", "contains", "matches", "exists", "gt", "lt"]),
         value: value.optional(),
       })
-      .strict(),
+      .strict()
+      .superRefine((c, ctx) => {
+        if (c.op !== "matches") return;
+        // A bad pattern would make every evaluation throw: every request
+        // through this rule would fail with a policyError.
+        if (typeof c.value !== "string") {
+          ctx.addIssue({
+            code: "custom",
+            path: ["value"],
+            message: `"matches" needs a regular expression string at ${c.path}`,
+          });
+          return;
+        }
+        try {
+          new RegExp(c.value, "i");
+        } catch (e) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["value"],
+            message: `Invalid regular expression for ${c.path}: ${e instanceof Error ? e.message : String(e)}`,
+          });
+        }
+      }),
   ]),
 ) as z.ZodType<Condition>;
 
