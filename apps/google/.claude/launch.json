@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fake-google-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "/Users/dcottr/dev/data-middleware/.claude/worktrees/fake-google-8c027f/apps/google", "dev"],
+      "port": 3001
+    }
+  ]
+}

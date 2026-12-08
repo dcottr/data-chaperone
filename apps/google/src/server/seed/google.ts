@@ -389,14 +389,45 @@ const ONE_OFFS: Plan[] = [
 
 /**
  * Reset the simulated Google and fill it with Hooli: users, rooms, two
- * weeks of events from today, and two delegated service accounts.
+ * weeks of events from today, and Chaperone's delegated service account.
  */
 export async function seedGoogle(db: Db): Promise<GoogleSeedOutput> {
+  await resetGoogleData(db);
+  await db.delete(googleServiceAccount).where(sql`true`);
+
+  // Hooli's admin grants domain-wide delegation to Chaperone's service
+  // account only. Third parties never get a Google credential.
+  const chaperone = newServiceAccount(
+    "chaperone@hooli-chaperone.iam.gserviceaccount.com",
+  );
+  await db.insert(googleServiceAccount).values({
+    clientEmail: chaperone.clientEmail,
+    keyId: chaperone.keyId,
+    publicKey: chaperone.publicKey,
+    dwdScopes: READ_SCOPES,
+  });
+
+  return {
+    serviceAccounts: {
+      chaperone: {
+        clientEmail: chaperone.clientEmail,
+        keyId: chaperone.keyId,
+        privateKey: chaperone.privateKey,
+      },
+    },
+  };
+}
+
+/**
+ * Hooli's calendars and events, the request log, issued tokens and the
+ * simulation settings, back to the seed. Service accounts (and so the key
+ * Chaperone holds) are left alone: this is the "reset demo" button.
+ */
+export async function resetGoogleData(db: Db) {
   await db.delete(googleRequestLog).where(sql`true`);
   await db.delete(googleAccessToken).where(sql`true`);
   await db.delete(googleEvent).where(sql`true`);
   await db.delete(googleCalendar).where(sql`true`);
-  await db.delete(googleServiceAccount).where(sql`true`);
   await db.delete(googleSimConfig).where(sql`true`);
 
   // Calendars. A primary calendar's summary is the user's email, like Google.
@@ -489,27 +520,6 @@ export async function seedGoogle(db: Db): Promise<GoogleSeedOutput> {
     await db.insert(googleEvent).values(rows.slice(i, i + 500));
   }
 
-  // Hooli's admin grants domain-wide delegation to Chaperone's service
-  // account only. Third parties never get a Google credential.
-  const chaperone = newServiceAccount(
-    "chaperone@hooli-chaperone.iam.gserviceaccount.com",
-  );
-  await db.insert(googleServiceAccount).values({
-    clientEmail: chaperone.clientEmail,
-    keyId: chaperone.keyId,
-    publicKey: chaperone.publicKey,
-    dwdScopes: READ_SCOPES,
-  });
-
   await db.insert(googleSimConfig).values({ id: 1, config: {} });
-
-  return {
-    serviceAccounts: {
-      chaperone: {
-        clientEmail: chaperone.clientEmail,
-        keyId: chaperone.keyId,
-        privateKey: chaperone.privateKey,
-      },
-    },
-  };
+  return { calendars: directory.size, events: rows.length };
 }
