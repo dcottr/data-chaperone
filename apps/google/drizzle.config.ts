@@ -8,6 +8,7 @@ export default {
   casing: "snake_case",
   migrations: { table: "__drizzle_migrations_google" },
   dbCredentials: {
-    url: env.DATABASE_URL ?? "",
+    // Migrations use a direct connection when Neon provides one.
+    url: process.env.DATABASE_URL_UNPOOLED ?? env.DATABASE_URL ?? "",
   },
 } satisfies Config;
