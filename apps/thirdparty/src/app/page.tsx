@@ -6,6 +6,7 @@ import { api } from "~/trpc/react";
 import { AddConnection } from "./_components/add-connection";
 import { Compare } from "./_components/compare";
 import { Inspector } from "./_components/inspector";
+import { Misbehave } from "./_components/misbehave";
 import {
   addDays,
   startOfWeek,
@@ -28,7 +29,9 @@ export default function ThirdpartyPage() {
   const [connectionId, setConnectionId] = useState<string>();
   const [subject, setSubject] = useState<string>();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  const [tab, setTab] = useState<"schedule" | "compare">("schedule");
+  const [tab, setTab] = useState<"schedule" | "compare" | "misbehave">(
+    "schedule",
+  );
   const [rows, setRows] = useState<ScheduleRow[]>([]);
   const [entries, setEntries] = useState<InspectorEntry[]>([]);
   const [adding, setAdding] = useState(false);
@@ -55,12 +58,14 @@ export default function ThirdpartyPage() {
       label: string,
       as = actingAs ?? "",
       range = weekRange(weekStart),
+      q?: string,
     ): Promise<ListEventsResult> => {
       const result = await utils.client.thirdparty.listEvents.mutate({
         connectionId: connId,
         subject: as,
         calendarId,
         ...range,
+        q,
       });
       setEntries((prev) => [
         ...prev,
@@ -222,7 +227,7 @@ export default function ThirdpartyPage() {
         <main className="min-w-0 space-y-4 p-6">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex rounded-md border border-stone-300 p-0.5 text-sm">
-              {(["schedule", "compare"] as const).map((t) => (
+              {(["schedule", "compare", "misbehave"] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setTab(t)}
@@ -261,9 +266,17 @@ export default function ThirdpartyPage() {
             )}
           </div>
 
-          {tab === "schedule" ? (
-            <Schedule weekStart={weekStart} rows={rows} />
-          ) : (
+          {tab === "schedule" && <Schedule weekStart={weekStart} rows={rows} />}
+          {tab === "misbehave" && connection && (
+            <Misbehave
+              key={connection.id}
+              connectionId={connection.id}
+              connectionName={connection.name}
+              ctx={{ actingAs: actingAs ?? "", users, rooms, weekStart }}
+              run={run}
+            />
+          )}
+          {tab === "compare" && (
             <Compare
               connections={connections.data}
               calendars={calendars.data}

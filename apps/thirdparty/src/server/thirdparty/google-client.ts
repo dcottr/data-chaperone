@@ -136,6 +136,7 @@ export type ListEventsInput = {
   calendarId: string;
   timeMin: string;
   timeMax: string;
+  q?: string;
 };
 
 /** A Google-style error envelope, as returned by the API or the token endpoint. */
@@ -164,6 +165,7 @@ export async function listEvents(
           calendarId: input.calendarId,
           timeMin: input.timeMin,
           timeMax: input.timeMax,
+          q: input.q,
           singleEvents: true,
           orderBy: "startTime",
           maxResults: 250,

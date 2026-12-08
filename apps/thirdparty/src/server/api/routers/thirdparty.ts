@@ -13,6 +13,8 @@ const listEventsInput = z.object({
   calendarId: z.string().min(1),
   timeMin: z.string().datetime({ offset: true }),
   timeMax: z.string().datetime({ offset: true }),
+  /** Free-text search, as in Google's `q` parameter. */
+  q: z.string().max(200).optional(),
 });
 
 const createConnectionInput = z.object({
@@ -113,6 +115,7 @@ export const thirdpartyRouter = createTRPCRouter({
         calendarId: input.calendarId,
         timeMin: input.timeMin,
         timeMax: input.timeMax,
+        q: input.q,
       });
       return { ...result, connectionId: conn.id, connectionName: conn.name };
     }),
