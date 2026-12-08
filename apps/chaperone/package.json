@@ -17,7 +17,11 @@
     "lint:fix": "next lint --fix",
     "preview": "next build && next start",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:seed": "tsx --env-file-if-exists=.env src/server/seed/cli.ts",
+    "test": "tsx --test \"test/unit/**/*.test.ts\"",
+    "test:e2e": "tsx --test \"test/e2e/**/*.test.ts\"",
+    "mcp:config": "tsx scripts/mcp-config.ts"
   },
   "dependencies": {
     "@t3-oss/env-nextjs": "^0.12.0",
@@ -48,6 +52,7 @@
     "prettier": "^3.5.3",
     "prettier-plugin-tailwindcss": "^0.6.11",
     "tailwindcss": "^4.0.15",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.27.0"
   }

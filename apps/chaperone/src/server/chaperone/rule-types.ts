@@ -9,7 +9,10 @@ export type Value = string | number | boolean | null | Value[];
  * A boolean expression over the request context. Paths read from:
  * - `actor.*`   the user being impersonated (`actor.email`)
  * - `client.*`  the third party (`client.name`)
- * - `op.*`      the operation (`op.name`, `op.calendarId`, `op.params.*`)
+ * - `op.*`      the operation (`op.name`, `op.calendarId`, `op.params.*`),
+ *               `op.channel` (`rest` or `mcp`) and, for MCP tool calls,
+ *               `op.tool` (`list_events`). MCP's own methods run the
+ *               request phase as `op.name` = `mcp.initialize`, `mcp.tools/list`.
  * - `event.*`   the event, in `event`-phase rules (Google's field names)
  * - `body.*`    the request body on writes
  *
@@ -45,8 +48,17 @@ export type FieldOp =
 export type Action =
   /** Stop here and let the request or event through untouched. */
   | { type: "allow" }
-  /** Reject the request with a 403 carrying `reason` (token/request phase). */
-  | { type: "deny"; reason: string }
+  /**
+   * Reject the request (token/request phase). `explain` returns a 403 with
+   * `reason`; `opaque` returns Google's own 404 so nothing is confirmed, and
+   * the reason stays in the trace for Hooli's admins.
+   */
+  | { type: "deny"; reason: string; disclosure?: "explain" | "opaque" }
+  /**
+   * Allow, but raise an alert in the dashboard. Evaluation continues, so a
+   * later rule can still deny or scrub. Repeats within an hour are grouped.
+   */
+  | { type: "notify"; message: string }
   /** Remove the event from the response as if it didn't exist (event phase). */
   | { type: "drop" }
   /**
