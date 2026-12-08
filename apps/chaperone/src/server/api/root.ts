@@ -1,4 +1,11 @@
 import {
+  alertsRouter,
+  authRouter,
+  clientsRouter,
+  dashboardRouter,
+  policyRouter,
+} from "~/server/api/routers/admin";
+import {
   createCallerFactory,
   createTRPCRouter,
   publicProcedure,
@@ -6,6 +13,11 @@ import {
 
 export const appRouter = createTRPCRouter({
   health: publicProcedure.query(() => ({ ok: true })),
+  auth: authRouter,
+  dashboard: dashboardRouter,
+  policy: policyRouter,
+  clients: clientsRouter,
+  alerts: alertsRouter,
 });
 
 export type AppRouter = typeof appRouter;

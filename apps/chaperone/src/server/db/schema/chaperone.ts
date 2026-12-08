@@ -5,6 +5,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -96,6 +97,11 @@ export const chaperonePhase = pgEnum("chaperone_phase", [
  * A rule built in the UI, evaluated by the built-in `rules` hook.
  * Shapes are in `src/server/chaperone/rule-types.ts`.
  */
+export const chaperoneOverrideState = pgEnum("chaperone_override_state", [
+  "paused",
+  "active",
+]);
+
 export const chaperoneRule = pgTable("chaperone_rule", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
@@ -106,6 +112,13 @@ export const chaperoneRule = pgTable("chaperone_rule", {
   /** AND / OR / NOT expression; null matches everything in the phase. */
   condition: jsonb().$type<Condition>(),
   action: jsonb().$type<Action>().notNull(),
+  /**
+   * Timed override for debugging: `paused` switches an enabled rule off,
+   * `active` switches a disabled rule on, until `overrideUntil`. Afterwards
+   * the rule goes back to `enabled` on its own.
+   */
+  overrideState: chaperoneOverrideState(),
+  overrideUntil: timestamp({ withTimezone: true }),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -118,6 +131,8 @@ export const chaperoneSettings = pgTable("chaperone_settings", {
   id: integer().primaryKey().default(1),
   policyVersion: integer().notNull().default(1),
   publishedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** Debugging kill switch: every rule is paused until this time. */
+  rulesPausedUntil: timestamp({ withTimezone: true }),
 });
 
 export const chaperoneAlertStatus = pgEnum("chaperone_alert_status", [
@@ -133,7 +148,11 @@ export const chaperoneAlertStatus = pgEnum("chaperone_alert_status", [
  */
 export const chaperoneAlert = pgTable("chaperone_alert", {
   id: uuid().primaryKey().defaultRandom(),
+  /** `notify-rule`, `new-endpoint`, … */
   kind: text().notNull(),
+  /** Repeats of the same alert bump `count` and `lastSeenAt` instead of piling up. */
+  dedupeKey: text().notNull().unique(),
+  count: integer().notNull().default(1),
   status: chaperoneAlertStatus().notNull().default("open"),
   summary: text().notNull(),
   clientId: uuid().references(() => chaperoneClient.id, {
@@ -144,3 +163,20 @@ export const chaperoneAlert = pgTable("chaperone_alert", {
   firstSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Which operations each client has called, and when last. Metadata, not
+ * logs: one row per (client, operation). Powers "this endpoint hasn't been
+ * called in a week and just was" alerts. Writes are throttled in memory.
+ */
+export const chaperoneUsage = pgTable(
+  "chaperone_usage",
+  {
+    /** Client id, or `anonymous` for calls that failed authentication. */
+    clientKey: text().notNull(),
+    operation: text().notNull(),
+    firstSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.clientKey, t.operation] })],
+);

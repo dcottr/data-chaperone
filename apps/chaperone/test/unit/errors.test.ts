@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { denialResponse } from "~/server/chaperone/deny";
+import { errors } from "~/server/chaperone/errors";
+import {
+  parameterNotAllowed,
+  pickParams,
+} from "~/server/chaperone/events-list";
+import { GOOGLE_404, trace } from "../helpers";
+
+type GoogleError = {
+  error: {
+    code: number;
+    message: string;
+    errors: { message: string; domain: string; reason: string }[];
+    status: string;
+  };
+};
+
+describe("denials", () => {
+  test("an opaque denial is byte-identical to Google's 404", async () => {
+    const t = trace();
+    const res = denialResponse(
+      {
+        type: "deny",
+        reason: "Exec calendar",
+        disclosure: "opaque",
+        by: "rules",
+      },
+      t,
+    );
+    assert.equal(res.status, 404);
+    assert.equal(
+      res.headers.get("content-type"),
+      "application/json; charset=UTF-8",
+    );
+    const text = await res.text();
+    assert.equal(text, GOOGLE_404);
+    assert.doesNotMatch(text, /exec|chaperone|rules/i);
+    // The reason is kept for Hooli's admins only.
+    assert.equal(t.event.denyReason, "Exec calendar");
+    assert.equal(t.event.denyRule, "rules");
+  });
+
+  test("an explained denial is a 403 with the rule's reason", async () => {
+    const res = denialResponse(
+      {
+        type: "deny",
+        reason: "Third-party apps may not act as the CEO.",
+        disclosure: "explain",
+        by: "rules",
+      },
+      trace(),
+    );
+    assert.equal(res.status, 403);
+    assert.deepEqual(await res.json(), {
+      error: {
+        code: 403,
+        message: "Third-party apps may not act as the CEO.",
+        errors: [
+          {
+            message: "Third-party apps may not act as the CEO.",
+            domain: "chaperone",
+            reason: "policyDenied",
+          },
+        ],
+        status: "PERMISSION_DENIED",
+      },
+    });
+  });
+
+  test("a rate-limit denial is a 429 in Google's shape", async () => {
+    const res = denialResponse(
+      {
+        type: "deny",
+        reason: "Slow down",
+        status: 429,
+        googleReason: "rateLimitExceeded",
+        by: "rate-limit",
+      },
+      trace(),
+    );
+    assert.equal(res.status, 429);
+    const body = (await res.json()) as GoogleError;
+    assert.equal(body.error.code, 429);
+    assert.equal(body.error.status, "RESOURCE_EXHAUSTED");
+    assert.deepEqual(body.error.errors[0], {
+      message: "Slow down",
+      domain: "chaperone",
+      reason: "rateLimitExceeded",
+    });
+  });
+
+  test("subjectRefused is a 403 naming the user", async () => {
+    const res = errors.subjectRefused("ghost@hooli.com");
+    assert.equal(res.status, 403);
+    const body = (await res.json()) as GoogleError;
+    assert.equal(body.error.errors[0]!.reason, "subjectRefused");
+    assert.match(body.error.message, /ghost@hooli\.com/);
+  });
+});
+
+describe("events.list parameters", () => {
+  test("supported parameters are forwarded as-is", () => {
+    const search = new URLSearchParams({
+      timeMin: "2026-12-01T00:00:00Z",
+      timeMax: "2026-12-31T00:00:00Z",
+      singleEvents: "true",
+      orderBy: "startTime",
+      maxResults: "250",
+      pageToken: "abc",
+      showDeleted: "false",
+      timeZone: "UTC",
+      updatedMin: "2026-01-01T00:00:00Z",
+      eventTypes: "default",
+      alt: "json",
+      prettyPrint: "false",
+    });
+    assert.deepEqual(pickParams(search), {
+      params: Object.fromEntries(search),
+    });
+  });
+
+  for (const name of [
+    "q",
+    "fields",
+    "maxAttendees",
+    "privateExtendedProperty",
+    "sharedExtendedProperty",
+    "iCalUID",
+    "made-up",
+  ]) {
+    test(`'${name}' is refused with 403 parameterNotAllowed`, async () => {
+      const search = new URLSearchParams({
+        timeMin: "2026-12-01T00:00:00Z",
+        [name]: "x",
+      });
+      assert.deepEqual(pickParams(search), { refused: name });
+      const res = parameterNotAllowed(name);
+      assert.equal(res.status, 403);
+      const body = (await res.json()) as GoogleError;
+      assert.equal(body.error.errors[0]!.reason, "parameterNotAllowed");
+      assert.match(body.error.message, new RegExp(`'${name}'`));
+    });
+  }
+});
