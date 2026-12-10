@@ -313,3 +313,40 @@ async function toToolResult(res: Response) {
     `${message} (HTTP ${res.status}${reason ? `, ${reason}` : ""})`,
   );
 }
+
+/**
+ * `GET /.well-known/mcp/server-card.json`: a public description of this MCP
+ * server (endpoint, auth, tools) so a person or agent can discover it without
+ * a token. Traced as `mcp.server-card`, so the first fetch raises a "new
+ * endpoint" alert like any other MCP call.
+ */
+export function handleServerCard(req: Request): Response {
+  const trace = mcpTrace(req, "mcp.server-card");
+  const base = new URL(req.url).origin;
+  const card = {
+    version: "1.0",
+    protocolVersion: LATEST,
+    supportedProtocolVersions: PROTOCOL_VERSIONS,
+    serverInfo: {
+      name: "chaperone",
+      title: "Hooli Calendar via Chaperone",
+      version: "0.1.0",
+    },
+    description:
+      "Read Hooli's Google Calendar through Hooli's data policy. Every call is traced and policed.",
+    transport: { type: "streamable-http", endpoint: `${base}/mcp` },
+    authentication: {
+      required: true,
+      schemes: ["bearer"],
+      tokenEndpoint: `${base}/token`,
+      notes:
+        "Exchange a Chaperone service-account JWT (RFC 7523 jwt-bearer grant) at the token endpoint, then send 'Authorization: Bearer <token>'.",
+    },
+    capabilities: { tools: { listChanged: false } },
+    tools: TOOLS,
+  };
+  const res = Response.json(card, {
+    headers: { "access-control-allow-origin": "*" },
+  });
+  return trace.finish(res, "allowed");
+}

@@ -32,6 +32,8 @@ The first endpoint to be supported is `events.list`.
 
 Chaperone also speaks [MCP](https://modelcontextprotocol.io) at `POST /mcp` (Streamable HTTP, JSON responses), so an AI agent can read Hooli calendars under the same policy as any other client. One tool for now: `list_events` (`calendarId`, `timeMin`, `timeMax`, `maxResults`). It runs the exact code path of `GET .../events`, so the same rules deny, drop, scrub and pseudonymize.
 
+Discovery: `GET /.well-known/mcp/server-card.json` is public and describes the endpoint, the auth (bearer token from `/token`) and the tools. The dashboard links to it from the Chaperone box ("Also an MCP server ↗"). Fetching it is traced as `mcp.server-card`.
+
 The agent authenticates with a normal Chaperone access token, so token rules still apply (no agent can act as the CEO). To get one and a ready-made client config:
 
 ```bash

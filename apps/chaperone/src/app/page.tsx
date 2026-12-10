@@ -317,11 +317,13 @@ function SystemMap({
     sub,
     href,
     accent,
+    extra,
   }: {
     title: string;
     sub: string;
     href?: string;
     accent?: boolean;
+    extra?: React.ReactNode;
   }) => {
     const body = (
       <div
@@ -336,6 +338,7 @@ function SystemMap({
         >
           {sub}
         </div>
+        {extra}
       </div>
     );
     return href ? (
@@ -364,6 +367,16 @@ function SystemMap({
         title="Chaperone"
         sub={`${denied} denied · ${modified} modified · ${links ? `${links.instance} → Google ${links.googleRegion}` : ""}`}
         accent
+        extra={
+          <a
+            href="/.well-known/mcp/server-card.json"
+            target="_blank"
+            title="Public MCP server card: endpoint, auth and tools. Fetching it is traced too."
+            className="mt-1 inline-block text-[11px] text-teal-200 underline decoration-teal-400/50 underline-offset-2 hover:text-white"
+          >
+            Also an MCP server ↗
+          </a>
+        }
       />
       <Arrow label={`${upstreamCalls} calls`} />
       <Node
