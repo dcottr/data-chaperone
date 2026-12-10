@@ -137,19 +137,6 @@ describe("seed policy: token and request gates", () => {
     }
   });
 
-  test("reading calendars over MCP is allowed but raises an alert", async () => {
-    const ctx = context(seeded(), { calendarId: ALICE, channel: "mcp" });
-    assert.equal(await runGate("request", ctx, trace()), null);
-    assert.equal(ctx.recorded.notices.length, 1);
-    assert.match(ctx.recorded.notices[0]!.summary, /MCP/);
-  });
-
-  test("the same read over REST raises no MCP alert", async () => {
-    const ctx = context(seeded(), { calendarId: ALICE, channel: "rest" });
-    assert.equal(await runGate("request", ctx, trace()), null);
-    assert.equal(ctx.recorded.notices.length, 0);
-  });
-
   test("'Block MCP for now' denies MCP only, once switched on", async () => {
     const p = policy(
       RULES.map((r) =>
@@ -165,7 +152,7 @@ describe("seed policy: token and request gates", () => {
     );
     const mcp = await runGate(
       "request",
-      context(p, { calendarId: ALICE, channel: "mcp" }),
+      context(p, { channel: "mcp", opName: "policy.read" }),
       trace(),
     );
     assert.equal(mcp?.disclosure, "explain");

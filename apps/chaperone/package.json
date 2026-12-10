@@ -19,7 +19,6 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx --env-file-if-exists=.env src/server/seed/cli.ts",
-    "mcp:config": "tsx scripts/mcp-config.ts",
     "test": "tsx --test \"test/unit/**/*.test.ts\"",
     "test:e2e": "tsx --test \"test/e2e/**/*.test.ts\""
   },

@@ -1,6 +1,6 @@
 import { authenticate, type AuthedClient } from "./client-auth";
 import { errors } from "./errors";
-import { listEvents } from "./events-list";
+import { isMcpToken } from "./mcp-access";
 import {
   POLICY_OPS,
   POLICY_TOOLS,
@@ -19,46 +19,15 @@ import type { HookContext } from "./hooks/types";
  * fight Next's route handlers.
  *
  * Every JSON-RPC message is one Trace with `channel: "mcp"` and an operation
- * like `mcp.tools/list` or `mcp.tools/call:list_events`, so MCP traffic shows
+ * like `mcp.tools/list` or `mcp.tools/call:save_rule`, so MCP traffic shows
  * up in the dashboard, rule hits and "new endpoint" alerts like any other.
  */
 
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const LATEST = PROTOCOL_VERSIONS[0]!;
 
-const TOOLS = [
-  {
-    name: "list_events",
-    title: "List calendar events",
-    description:
-      "Lists events on a Hooli Google Calendar, through Hooli's Chaperone policy. " +
-      "Some people are pseudonymized, some events are reduced to 'Busy' or left out, " +
-      "and some calendars are off-limits. Use 'primary' for the signed-in user's calendar.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        calendarId: {
-          type: "string",
-          description: "Calendar email, e.g. alice@hooli.com, or 'primary'.",
-        },
-        timeMin: {
-          type: "string",
-          description: "RFC 3339 lower bound for an event's end time.",
-        },
-        timeMax: {
-          type: "string",
-          description: "RFC 3339 upper bound for an event's start time.",
-        },
-        maxResults: { type: "integer", minimum: 1, maximum: 2500 },
-      },
-      required: ["calendarId"],
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  ...POLICY_TOOLS,
-];
-const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
+const TOOLS = POLICY_TOOLS;
+const TOOL_NAMES = new Set<string>(TOOLS.map((t) => t.name));
 
 type Id = string | number | null;
 type Message = { jsonrpc: "2.0"; id?: Id; method: string; params?: unknown };
@@ -75,7 +44,7 @@ const rpcError = (id: Id, code: number, message: string, data?: unknown) =>
 const isObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 
-/** `mcp.initialize`, `mcp.tools/call:list_events`, ... Unknown names are lumped together. */
+/** `mcp.initialize`, `mcp.tools/call:save_rule`, ... Unknown names are lumped together. */
 function operationOf(msg: Message) {
   if (msg.method !== "tools/call") return `mcp.${msg.method}`;
   const name = isObj(msg.params) ? msg.params.name : undefined;
@@ -131,6 +100,18 @@ export async function handleMcp(req: Request): Promise<Response> {
   }
   trace.event.client = { id: auth.client.id, name: auth.client.name };
   trace.event.subject = auth.subject;
+  // MCP manages Chaperone itself, so only tokens an admin minted with "Add
+  // MCP" work here. A calendar client's token (Zynq's) is refused.
+  if (!isMcpToken(auth)) {
+    trace.event.denyRule = "chaperone:mcp-admin-only";
+    trace.event.denyReason = `${auth.client.name}'s token is not an MCP admin token`;
+    return trace.finish(
+      errors.policyDenied(
+        "This MCP server manages Chaperone. Get a token from Add MCP in the dashboard.",
+      ),
+      "denied",
+    );
+  }
 
   if (m.method === "tools/call") return toolsCall(trace, auth, id, m.params);
 
@@ -152,14 +133,13 @@ export async function handleMcp(req: Request): Promise<Response> {
           capabilities: { tools: { listChanged: false } },
           serverInfo: {
             name: "chaperone",
-            title: "Hooli Calendar via Chaperone",
+            title: "Chaperone admin",
             version: "0.1.0",
           },
           instructions:
-            "Read Hooli calendars through Hooli's data policy. Results may be scrubbed; " +
-            "a 'Not Found' can mean the calendar doesn't exist or is off-limits. " +
-            "list_policy, save_rule, delete_rule and save_hook read and change that policy; " +
-            "every change is audited and may be refused by a rule.",
+            "Manage Chaperone, Hooli's policy proxy in front of Google Calendar, as the admin " +
+            "who created this token. list_policy shows the rules and hooks; save_rule, " +
+            "delete_rule and save_hook change them. Every change is audited, and a rule may refuse it.",
         }),
         "allowed",
       );
@@ -272,74 +252,7 @@ async function toolsCall(
     );
   }
 
-  if (POLICY_OPS[name]) return policyCall(trace, auth, id, name, p.arguments);
-
-  // list_events: the arguments become events.list query parameters and take
-  // exactly the REST path, so unknown arguments are refused the same way.
-  const args = isObj(p.arguments) ? p.arguments : {};
-  const { calendarId, ...rest } = args;
-  const query: [string, string][] = [];
-  for (const [k, v] of Object.entries(rest)) {
-    if (
-      typeof v === "string" ||
-      typeof v === "number" ||
-      typeof v === "boolean"
-    )
-      query.push([k, String(v)]);
-    else query.push([k, JSON.stringify(v)]);
-  }
-  if (!rest.singleEvents) query.push(["singleEvents", "true"]);
-  if (!rest.orderBy) query.push(["orderBy", "startTime"]);
-  trace.event.query = {
-    tool: name,
-    ...(typeof calendarId === "string" && { calendarId }),
-    ...Object.fromEntries(query),
-  };
-  if (typeof calendarId !== "string" || !calendarId) {
-    trace.event.denyRule = "chaperone:parameters";
-    trace.event.denyReason = "calendarId is required";
-    return trace.finish(
-      rpcResult(id, toolError("calendarId is required.")),
-      "denied",
-      400,
-    );
-  }
-
-  const out = await listEvents(trace, auth, {
-    calendarId,
-    params: query,
-    channel: "mcp",
-    tool: name,
-  });
-  return trace.finish(
-    rpcResult(id, await toToolResult(out.response)),
-    out.decision,
-    out.response.status,
-  );
-}
-
-/**
- * The REST response as an MCP tool result. Errors keep exactly the message
- * and reason the REST client would see, so an opaque denial reads the same
- * as Google's own "Not Found".
- */
-async function toToolResult(res: Response) {
-  const body = (await res.json().catch(() => null)) as unknown;
-  if (res.status === 200 && isObj(body)) {
-    return {
-      content: [{ type: "text", text: JSON.stringify(body) }],
-      structuredContent: body,
-    };
-  }
-  const err = isObj(body) && isObj(body.error) ? body.error : {};
-  const message =
-    typeof err.message === "string" ? err.message : `HTTP ${res.status}`;
-  const first = Array.isArray(err.errors) ? (err.errors[0] as unknown) : null;
-  const reason =
-    isObj(first) && typeof first.reason === "string" ? first.reason : null;
-  return toolError(
-    `${message} (HTTP ${res.status}${reason ? `, ${reason}` : ""})`,
-  );
+  return policyCall(trace, auth, id, name, p.arguments);
 }
 
 /**
@@ -357,18 +270,17 @@ export function handleServerCard(req: Request): Response {
     supportedProtocolVersions: PROTOCOL_VERSIONS,
     serverInfo: {
       name: "chaperone",
-      title: "Hooli Calendar via Chaperone",
+      title: "Chaperone admin",
       version: "0.1.0",
     },
     description:
-      "Read Hooli's Google Calendar through Hooli's data policy. Every call is traced and policed.",
+      "Manage Chaperone's rules and hooks. Every call is traced, audited and subject to Chaperone's own rules.",
     transport: { type: "streamable-http", endpoint: `${base}/mcp` },
     authentication: {
       required: true,
       schemes: ["bearer"],
-      tokenEndpoint: `${base}/token`,
       notes:
-        "Exchange a Chaperone service-account JWT (RFC 7523 jwt-bearer grant) at the token endpoint, then send 'Authorization: Bearer <token>'.",
+        "Admins only: sign in to Chaperone's dashboard, click Add MCP, and send 'Authorization: Bearer <token>'.",
     },
     capabilities: { tools: { listChanged: false } },
     tools: TOOLS,

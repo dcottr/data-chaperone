@@ -8,17 +8,19 @@ import { loadPolicy } from "./policy";
 import { Trace } from "./trace";
 
 /**
- * "Add MCP" on the dashboard: an admin mints a bearer token for the built-in
- * "Claude (MCP)" client so anyone can plug Chaperone into Claude Code with
- * one pasted command, without handling a key file.
+ * "Add MCP" on the dashboard: the signed-in admin mints a bearer token that
+ * lets Claude Code manage Chaperone (rules and hooks) as that admin, with one
+ * pasted command.
  *
- * It is still a normal client: suspend it on the Clients page and every
- * pasted token stops working. Token-phase rules run here too (so no token
- * acting as the CEO), and issuing shows up as a `token` trace.
+ * Tokens belong to the built-in "Claude (MCP)" client, whose private key is
+ * thrown away, so `/token` can never issue one: only this function can, and
+ * `/mcp` accepts nothing else. Suspend the client on the Clients page and
+ * every pasted token stops working. Issuing shows up as a `token` trace.
  */
 
 const CLIENT_NAME = "Claude (MCP)";
-const CLIENT_EMAIL = "claude-mcp@hooli-chaperone.iam.gserviceaccount.com";
+export const MCP_CLIENT_EMAIL =
+  "claude-mcp@hooli-chaperone.iam.gserviceaccount.com";
 const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 /** Long enough to last a demo; short enough that pasted tokens die off. */
 const LIFETIME_S = 24 * 3600;
@@ -32,7 +34,7 @@ async function mcpClient() {
     .insert(chaperoneClient)
     .values({
       name: CLIENT_NAME,
-      clientEmail: CLIENT_EMAIL,
+      clientEmail: MCP_CLIENT_EMAIL,
       keyId: key.keyId,
       publicKey: key.publicKey,
       allowedScopes: [SCOPE],
@@ -41,12 +43,16 @@ async function mcpClient() {
   const [client] = await db
     .select()
     .from(chaperoneClient)
-    .where(eq(chaperoneClient.clientEmail, CLIENT_EMAIL));
+    .where(eq(chaperoneClient.clientEmail, MCP_CLIENT_EMAIL));
   return client!;
 }
 
-export async function issueMcpToken(opts: { subject: string; origin: string }) {
-  const subject = opts.subject.trim().toLowerCase();
+/** True for tokens minted by `issueMcpToken`, the only ones `/mcp` accepts. */
+export const isMcpToken = (auth: { client: { email: string } }) =>
+  auth.client.email === MCP_CLIENT_EMAIL;
+
+export async function issueMcpToken(opts: { admin: string; origin: string }) {
+  const subject = opts.admin;
   const trace = new Trace(
     new Request(`${opts.origin}/token`, { method: "POST" }),
     "token",
@@ -100,9 +106,9 @@ export async function issueMcpToken(opts: { subject: string; origin: string }) {
   trace.finish(new Response(null, { status: 200 }), "allowed");
 
   const url = `${opts.origin}/mcp`;
-  const name = "hooli-calendar";
+  const name = "chaperone";
   return {
-    subject,
+    admin: subject,
     expiresAt,
     url,
     command: `claude mcp add --transport http ${name} ${url} --header "Authorization: Bearer ${token}"`,

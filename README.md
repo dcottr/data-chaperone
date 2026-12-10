@@ -30,22 +30,24 @@ The first endpoint to be supported is `events.list`.
 
 ## MCP server
 
-Chaperone also speaks [MCP](https://modelcontextprotocol.io) at `POST /mcp` (Streamable HTTP, JSON responses), so an AI agent can read Hooli calendars under the same policy as any other client, and manage that policy.
+Chaperone is also an [MCP](https://modelcontextprotocol.io) server at `POST /mcp` (Streamable HTTP, JSON responses) for managing Chaperone itself: an admin can ask Claude to review, add or switch off rules instead of clicking through the Rules page. It doesn't serve calendar data; that stays on the Google-compatible REST API.
 
-- `list_events` (`calendarId`, `timeMin`, `timeMax`, `maxResults`) runs the exact code path of `GET .../events`, so the same rules deny, drop, scrub and pseudonymize.
-- `list_policy`, `save_rule`, `delete_rule` and `save_hook` read and change rules and hooks with the same code the Rules page uses. `save_rule` and `save_hook` change only the fields given (`{id, enabled: false}` switches a rule off). Hooks are built in, so they can be switched on or off and configured but not added. Each call first runs the request-phase rules as `op.name` = `policy.read`, `rules.save`, `rules.delete` or `hooks.save`. Every change raises an alert saying who changed what. The seed ships "Agents can't change rules over MCP (example, off)": switch it on and agents can still read the policy but not change it, including that rule itself.
+**Connect:** sign in to the dashboard, click **Add MCP** in the header, and copy the `claude mcp add` command (or the `.mcp.json` block). The token acts as the signed-in admin and lasts 24 hours. It belongs to a built-in "Claude (MCP)" client whose private key is thrown away, so `/token` can never issue one. `/mcp` accepts only these tokens, which means Zynq's calendar token is refused. Suspend "Claude (MCP)" on the Clients page to cut off every pasted token. A demo reset removes the client, so get a new command after one.
 
-Discovery: `GET /.well-known/mcp/server-card.json` is public and describes the endpoint, the auth (bearer token from `/token`) and the tools. Fetching it is traced as `mcp.server-card`.
+**Tools:** `list_policy`, `save_rule`, `delete_rule` and `save_hook`, built on the same code as the Rules page (`policy-admin.ts`).
 
-The agent authenticates with a normal Chaperone access token, so token rules still apply (no agent can act as the CEO). To get one and a ready-made client config:
+- `save_rule` and `save_hook` change only the fields given: `{id, enabled: false}` switches a rule off.
+- Hooks are built in, so they can be switched on or off and configured but not added.
+- Every change raises an alert saying who changed what.
 
-```bash
-cd apps/chaperone && pnpm mcp:config --as alice@hooli.com
-```
+**Rules apply to the agent too:** each call first runs the request-phase rules as `op.name` = `policy.read`, `rules.save`, `rules.delete` or `hooks.save`, with `op.channel = mcp`. The seed ships two examples, both off:
 
-It prints a `claude mcp add --transport http ...` command and an `.mcp.json` block. Tokens last an hour; run it again to refresh.
+- "Agents can't change rules over MCP": agents can still read the policy but not change it, including switching that rule off.
+- "Block MCP for now": refuses every MCP call.
 
-Chaperone monitors its own MCP server: every MCP message is a trace (`mcp.initialize`, `mcp.tools/list`, `mcp.tools/call:list_events`) marked with an MCP badge. These traces feed the dashboard, the "new endpoint" alerts and rules, and a rule can target agents with `op.channel = mcp`.
+**Monitoring:** every MCP message is a trace (`mcp.initialize`, `mcp.tools/list`, `mcp.tools/call:save_rule`, …) with an MCP badge. These traces feed the dashboard, rules and the "new endpoint" alerts.
+
+**Discovery:** `GET /.well-known/mcp/server-card.json` is public. It describes the endpoint, the auth and the tools, and fetching it is traced as `mcp.server-card`.
 
 ## Code layout
 

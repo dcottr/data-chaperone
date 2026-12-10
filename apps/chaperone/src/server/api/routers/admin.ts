@@ -322,20 +322,24 @@ export const clientsRouter = createTRPCRouter({
 });
 
 export const mcpRouter = createTRPCRouter({
-  /** Mints a 24h bearer token and the `claude mcp add` command that uses it. */
-  connect: adminProcedure
-    .input(z.object({ subject: z.string().email() }))
-    .mutation(async ({ ctx, input }) => {
-      try {
-        return await issueMcpToken({
-          subject: input.subject,
-          origin: origin(ctx.headers),
-        });
-      } catch (e) {
-        if (!(e instanceof McpAccessError)) throw e;
-        throw new TRPCError({ code: "FORBIDDEN", message: e.message });
-      }
-    }),
+  /** Mints a 24h MCP token acting as the signed-in admin, and the command that uses it. */
+  connect: adminProcedure.mutation(async ({ ctx }) => {
+    const [admin] = await ctx
+      .getDb()
+      .select({ username: chaperoneAdminUser.username })
+      .from(chaperoneAdminUser)
+      .where(eq(chaperoneAdminUser.id, ctx.adminId));
+    if (!admin) throw new TRPCError({ code: "UNAUTHORIZED" });
+    try {
+      return await issueMcpToken({
+        admin: admin.username,
+        origin: origin(ctx.headers),
+      });
+    } catch (e) {
+      if (!(e instanceof McpAccessError)) throw e;
+      throw new TRPCError({ code: "FORBIDDEN", message: e.message });
+    }
+  }),
 });
 
 /** A key file in Google's format whose `token_uri` points at Chaperone. */

@@ -11,7 +11,7 @@ export type Value = string | number | boolean | null | Value[];
  * - `client.*`  the third party (`client.name`)
  * - `op.*`      the operation (`op.name`, `op.calendarId`, `op.params.*`),
  *               `op.channel` (`rest` or `mcp`) and, for MCP tool calls,
- *               `op.tool` (`list_events`). MCP's own methods run the
+ *               `op.tool` (`save_rule`). MCP's own methods run the
  *               request phase as `op.name` = `mcp.initialize`, `mcp.tools/list`.
  *               The policy tools run it as `policy.read`, `rules.save`,
  *               `rules.delete` and `hooks.save` (`op.params.id` is the rule or hook).

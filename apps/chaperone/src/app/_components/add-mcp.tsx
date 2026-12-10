@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { api } from "~/trpc/react";
 
-/** Header button: mints a token and shows the `claude mcp add` command. */
+/** Header button: mints an MCP token for the signed-in admin and shows the command. */
 export function AddMcp() {
   const [open, setOpen] = useState(false);
   return (
@@ -21,7 +21,6 @@ export function AddMcp() {
 }
 
 function Dialog({ onClose }: { onClose: () => void }) {
-  const [subject, setSubject] = useState("alice@hooli.com");
   const connect = api.mcp.connect.useMutation();
   const out = connect.data;
   return (
@@ -33,16 +32,15 @@ function Dialog({ onClose }: { onClose: () => void }) {
         className="w-[42rem] space-y-4 rounded-xl bg-white p-5 text-sm text-stone-700 shadow-lg ring-1 ring-stone-200"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-stone-900">
-              Use Hooli Calendar from Claude Code
+              Manage Chaperone from Claude Code
             </h2>
             <p className="text-stone-500">
-              Chaperone is also an MCP server. Paste the command into a
-              terminal, then ask Claude about someone&apos;s calendar, or to
-              change Chaperone&apos;s rules. Every call shows up here, under the
-              same rules as any other client.
+              Paste the command into a terminal and Claude can read and change
+              Chaperone&apos;s rules and hooks as you. Every call shows up here,
+              and every change raises an alert.
             </p>
           </div>
           <button
@@ -53,36 +51,15 @@ function Dialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        <form
-          className="flex items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            connect.mutate({ subject });
-          }}
-        >
-          <label className="flex-1">
-            <span className="text-xs text-stone-500">Act as</span>
-            <input
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              list="mcp-subjects"
-              className="mt-1 w-full rounded-md px-2 py-1.5 ring-1 ring-stone-300"
-            />
-            <datalist id="mcp-subjects">
-              {["alice@hooli.com", "bob@hooli.com", "diane@hooli.com"].map(
-                (s) => (
-                  <option key={s} value={s} />
-                ),
-              )}
-            </datalist>
-          </label>
+        {!out && (
           <button
+            onClick={() => connect.mutate()}
             disabled={connect.isPending}
             className="rounded-md bg-stone-900 px-3 py-1.5 text-white disabled:opacity-50"
           >
-            {out ? "New token" : "Get command"}
+            Get command
           </button>
-        </form>
+        )}
 
         {connect.error && (
           <p className="rounded-md bg-red-50 px-3 py-2 text-red-700">
@@ -102,11 +79,11 @@ function Dialog({ onClose }: { onClose: () => void }) {
               </div>
             </details>
             <p className="text-xs text-stone-500">
-              Acts as {out.subject} through the “Claude (MCP)” client. Expires{" "}
+              Acts as {out.admin}. Expires{" "}
               {new Date(out.expiresAt).toLocaleString()}. Suspend “Claude (MCP)”
-              on the Clients page to cut every pasted token off at once. Try:
-              “What&apos;s on alice@hooli.com&apos;s calendar this week?”, then
-              ask about marcus@hooli.com.
+              on the Clients page to cut off every pasted token at once. Try:
+              “Which Chaperone rules are switched off?” or “Add a rule that
+              hides event descriptions”.
             </p>
           </div>
         )}
