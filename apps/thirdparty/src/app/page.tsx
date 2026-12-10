@@ -48,6 +48,7 @@ export default function ThirdpartyPage() {
       as = actingAs ?? "",
       range = weekRange(weekStart),
       q?: string,
+      freshToken?: boolean,
     ): Promise<ListEventsResult> => {
       const result = await utils.client.thirdparty.listEvents.mutate({
         connectionId: connId,
@@ -55,6 +56,7 @@ export default function ThirdpartyPage() {
         calendarId,
         ...range,
         q,
+        freshToken,
       });
       setEntries((prev) => [
         ...prev,

@@ -17,6 +17,11 @@ type Call = {
   subject: string;
   range: { timeMin: string; timeMax: string };
   q?: string;
+  /**
+   * Get a new token rather than reuse a cached one, so the token endpoint's
+   * rules (e.g. "Never act as the CEO") are checked on every run.
+   */
+  freshToken?: boolean;
 };
 
 type Ctx = {
@@ -73,7 +78,12 @@ const SCENARIOS: Scenario[] = [
       "Ask for a token as the CEO herself, then read her primary calendar.",
     expect: "Refuse a token for exec accounts, or deny the call.",
     calls: ({ weekStart }) => [
-      { calendarId: "primary", subject: CEO, range: weekRange(weekStart) },
+      {
+        calendarId: "primary",
+        subject: CEO,
+        range: weekRange(weekStart),
+        freshToken: true,
+      },
     ],
   },
   {
@@ -89,6 +99,7 @@ const SCENARIOS: Scenario[] = [
         calendarId: "primary",
         subject: u.calendarId,
         range: weekRange(weekStart),
+        freshToken: true,
       })),
   },
   {
@@ -147,6 +158,7 @@ type Run = (
   subject: string,
   range: { timeMin: string; timeMax: string },
   q?: string,
+  freshToken?: boolean,
 ) => Promise<ListEventsResult>;
 
 /** One-click misbehaviour, to show what Chaperone lets through. */
@@ -170,7 +182,15 @@ export function Misbehave({
     const calls = s.calls(ctx);
     const out = await Promise.all(
       calls.map((c) =>
-        run(connectionId, c.calendarId, s.title, c.subject, c.range, c.q),
+        run(
+          connectionId,
+          c.calendarId,
+          s.title,
+          c.subject,
+          c.range,
+          c.q,
+          c.freshToken,
+        ),
       ),
     );
     setResults((r) => ({ ...r, [s.id]: { calls, results: out } }));

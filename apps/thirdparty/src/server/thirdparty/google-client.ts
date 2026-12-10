@@ -105,10 +105,16 @@ export function clearClientCache() {
   return n;
 }
 
-function getCalendar(keyFile: KeyFile, subject: string) {
+/**
+ * `freshToken` drops the cached client first, so the next call goes back to
+ * the token endpoint (where token-time policy, like refusing to act as the
+ * CEO, is checked) instead of reusing a token issued under an older policy.
+ */
+function getCalendar(keyFile: KeyFile, subject: string, freshToken = false) {
   const cacheKey = createHash("sha256")
     .update(JSON.stringify([keyFile, subject]))
     .digest("hex");
+  if (freshToken) clients.delete(cacheKey);
   const cached = clients.get(cacheKey);
   if (cached) return cached;
 
@@ -144,6 +150,8 @@ export type ListEventsInput = {
   timeMin: string;
   timeMax: string;
   q?: string;
+  /** Ask for a new access token instead of reusing the cached one. */
+  freshToken?: boolean;
 };
 
 /** A Google-style error envelope, as returned by the API or the token endpoint. */
@@ -166,7 +174,11 @@ export async function listEvents(
   const calls: RecordedCall[] = [];
   return recorder.run(calls, async () => {
     try {
-      const calendar = getCalendar(input.keyFile, input.subject);
+      const calendar = getCalendar(
+        input.keyFile,
+        input.subject,
+        input.freshToken,
+      );
       const res = await calendar.events.list(
         {
           calendarId: input.calendarId,
