@@ -241,7 +241,11 @@ function fmtLabels(labels: Labels) {
 const fmtNum = (n: number) =>
   Number.isFinite(n) ? String(n) : n > 0 ? "+Inf" : n < 0 ? "-Inf" : "NaN";
 
-/** Renders recorded series plus scrape-time gauges in exposition format 0.0.4. */
+/**
+ * Renders recorded series plus scrape-time gauges in exposition format 0.0.4,
+ * samples only: no `# HELP`/`# TYPE` comments, to keep scrapes small. Each
+ * family's meaning is documented in `M` above.
+ */
 export function renderMetrics(
   gauges: { name: string; labels: Labels; value: number }[],
 ) {
@@ -260,12 +264,8 @@ export function renderMetrics(
   const out: string[] = [];
   for (const f of families.values()) {
     const list = byFamily.get(f.name);
-    // Always declare counters, so alert rules see 0 instead of "no data".
-    if (!list && f.kind === "gauge") continue;
-    out.push(`# HELP ${f.name} ${f.help}`, `# TYPE ${f.name} ${f.kind}`);
-    if (!list && f.kind === "counter" && f.name === M.policyErrors) {
-      out.push(`${f.name} 0`);
-    }
+    // Policy errors always appear, so alert rules see 0 instead of "no data".
+    if (!list && f.name === M.policyErrors) out.push(`${f.name} 0`);
     for (const s of list ?? []) {
       if ("value" in s) {
         out.push(`${f.name}${fmtLabels(s.labels)} ${fmtNum(s.value)}`);

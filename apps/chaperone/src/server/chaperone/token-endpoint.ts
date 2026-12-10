@@ -121,7 +121,7 @@ export async function handleToken(req: Request): Promise<Response> {
   try {
     const denial = await runGate("token", ctx, trace);
     if (denial) {
-      trace.event.denyRule = denial.by;
+      trace.event.denyRule = denial.rule ?? denial.by;
       trace.event.denyReason = denial.reason;
       return trace.finish(
         oauthError(403, "access_denied", denialMessage(denial)),
