@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { eq, ne } from "drizzle-orm";
 
 import { hashPassword } from "~/server/chaperone/admin-auth";
@@ -19,7 +18,7 @@ import {
 import { HOOK_SETTINGS, RULES } from "./rules";
 
 export type SeedOutput = {
-  admin: { username: string; password: string; generated: boolean };
+  admin: { username: string; password: string };
   zynqKeyFile: ReturnType<typeof clientKeyFile>;
 };
 
@@ -50,13 +49,16 @@ async function seedPolicy(tx: Tx) {
   );
 }
 
+/** The demo admin's password: easy to remember and share. */
+export const DEMO_ADMIN_PASSWORD = "demo";
+
 /** Resets Chaperone to the demo state, with a new admin login and Zynq key. */
 export async function runSeed(opts: {
   origin: string;
   adminPassword?: string;
 }): Promise<SeedOutput> {
   const db = getDb();
-  const password = opts.adminPassword ?? randomBytes(9).toString("base64url");
+  const password = opts.adminPassword ?? DEMO_ADMIN_PASSWORD;
   const zynqKey = newKeyPair();
 
   await db.transaction(async (tx) => {
@@ -77,7 +79,7 @@ export async function runSeed(opts: {
   });
 
   return {
-    admin: { username: "admin", password, generated: !opts.adminPassword },
+    admin: { username: "admin", password },
     zynqKeyFile: clientKeyFile({
       clientEmail: ZYNQ_EMAIL,
       keyId: zynqKey.keyId,

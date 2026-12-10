@@ -22,7 +22,7 @@ writeFileSync(file, JSON.stringify(out.zynqKeyFile, null, 2) + "\n", {
 
 console.log("Seeded Chaperone.");
 console.log(
-  `  admin login: ${out.admin.username} / ${out.admin.generated ? out.admin.password + "  (generated; set CHAPERONE_ADMIN_PASSWORD to choose)" : "(from CHAPERONE_ADMIN_PASSWORD)"}`,
+  `  admin login: ${out.admin.username} / ${process.env.CHAPERONE_ADMIN_PASSWORD ? "(from CHAPERONE_ADMIN_PASSWORD)" : out.admin.password}`,
 );
 console.log(`  Zynq key file → ${file}`);
 process.exit(0);
