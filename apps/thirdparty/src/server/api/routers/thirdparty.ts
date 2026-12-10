@@ -15,6 +15,8 @@ const listEventsInput = z.object({
   timeMax: z.string().datetime({ offset: true }),
   /** Free-text search, as in Google's `q` parameter. */
   q: z.string().max(200).optional(),
+  /** Ask for a new access token instead of reusing the cached one. */
+  freshToken: z.boolean().optional(),
 });
 
 const createConnectionInput = z.object({
@@ -116,6 +118,7 @@ export const thirdpartyRouter = createTRPCRouter({
         timeMin: input.timeMin,
         timeMax: input.timeMax,
         q: input.q,
+        freshToken: input.freshToken,
       });
       return { ...result, connectionId: conn.id, connectionName: conn.name };
     }),
