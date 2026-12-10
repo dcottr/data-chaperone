@@ -11,7 +11,7 @@ export type HookContext = {
   /**
    * The operation, e.g. `events.list`, with its calendar and parameters.
    * `channel` is how the client came in (`rest` or `mcp`); MCP tool calls
-   * also carry the tool name, e.g. `list_events`.
+   * also carry the tool name, e.g. `save_rule`.
    */
   op: {
     name: string;

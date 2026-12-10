@@ -94,10 +94,9 @@ export async function handleEventsList(
 export type ListEventsResult = { response: Response; decision: Decision };
 
 /**
- * The one policy path for events.list, shared by the REST endpoint and the
- * MCP `list_events` tool so they can't drift: default-deny parameters,
- * request-phase gate, the upstream call, then per-event hooks. Returns the
- * Google-shaped response; the caller finishes the trace and adapts it.
+ * The policy path for events.list: default-deny parameters, request-phase
+ * gate, the upstream call, then per-event hooks. Returns the Google-shaped
+ * response; the caller finishes the trace.
  */
 export async function listEvents(
   trace: Trace,

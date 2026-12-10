@@ -49,7 +49,7 @@ flowchart LR
     google -- raw response --> proxy
 ```
 
-1. **You keep the delegated credential.** The domain-wide delegation grant goes to *your* Chaperone service account, not to the vendor.
+1. **You keep the delegated credential.** The domain-wide delegation grant goes to _your_ Chaperone service account, not to the vendor.
 2. **The vendor gets a Chaperone key.** Chaperone issues the vendor a key file in the same format as a Google service-account key. It works only against Chaperone and can be suspended at any time.
 3. **The vendor changes only where it points.** Chaperone serves the same endpoints, request formats and response formats as Google's APIs (Calendar today). The vendor swaps `googleapis.com` for `chaperone.hooli.com` and loads the new key. No other code changes.
 4. **Every request passes through your policy** before it reaches Google, and every response passes through it again before it reaches the vendor.
@@ -97,11 +97,11 @@ That makes the "prove you aren't pulling sensitive data" conversation concrete: 
 
 Three separate apps, each deployed as its own Vercel project on its own domain, so the domain swap in the demo is real:
 
-| System | What it is |
-| ------ | ---------- |
+| System          | What it is                                                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Fake Google** | Calendar v3 and the OAuth token endpoint, with a control panel for seeded calendars, rooms, events and failure toggles |
-| **Chaperone** | The proxy, plus an admin dashboard for rules, hooks, traces, call volumes, cache and alerts |
-| **Third party** | A sample integrator (seeded as "Zynq") that calls Calendar only through Chaperone; it never holds a Google credential |
+| **Chaperone**   | The proxy, plus an admin dashboard for rules, hooks, traces, call volumes, cache and alerts                            |
+| **Third party** | A sample integrator (seeded as "Zynq") that calls Calendar only through Chaperone; it never holds a Google credential  |
 
 Supported so far: `events.list` (REST and MCP). Other operations, batch requests and risky parameters (`q`, `fields`, `maxAttendees`) are refused until each is handled.
 
@@ -109,17 +109,24 @@ A **DEMO** overlay in the bottom-right of every app resets all three to the seed
 
 ### MCP server
 
-Chaperone also speaks [MCP](https://modelcontextprotocol.io) at `POST /mcp` (Streamable HTTP, JSON responses), so an AI agent can read Hooli calendars under the same policy as any other client. One tool for now: `list_events` (`calendarId`, `timeMin`, `timeMax`, `maxResults`). It runs the exact code path of `GET .../events`, so the same rules deny, drop, scrub and pseudonymize.
+Chaperone is also an [MCP](https://modelcontextprotocol.io) server at `POST /mcp` (Streamable HTTP, JSON responses) for managing Chaperone itself: an admin can ask Claude to review, add or switch off rules instead of clicking through the Rules page. It doesn't serve calendar data; that stays on the Google-compatible REST API.
 
-The agent authenticates with a normal Chaperone access token, so token rules still apply (no agent can act as the CEO). To get one and a ready-made client config:
+**Connect:** sign in to the dashboard, click **Add MCP** in the header, and copy the `claude mcp add` command (or the `.mcp.json` block). The token acts as the signed-in admin and lasts 24 hours. It belongs to a built-in "Claude (MCP)" client whose private key is thrown away, so `/token` can never issue one. `/mcp` accepts only these tokens, which means Zynq's calendar token is refused. Suspend "Claude (MCP)" on the Clients page to cut off every pasted token. A demo reset removes the client, so get a new command after one.
 
-```bash
-cd apps/chaperone && pnpm mcp:config --as alice@hooli.com
-```
+**Tools:** `list_policy`, `save_rule`, `delete_rule` and `save_hook`, built on the same code as the Rules page (`policy-admin.ts`).
 
-It prints a `claude mcp add --transport http ...` command and an `.mcp.json` block. Tokens last an hour; run it again to refresh.
+- `save_rule` and `save_hook` change only the fields given: `{id, enabled: false}` switches a rule off.
+- Hooks are built in, so they can be switched on or off and configured but not added.
+- Every change raises an alert saying who changed what.
 
-Chaperone monitors its own MCP server: every MCP message is a trace (`mcp.initialize`, `mcp.tools/list`, `mcp.tools/call:list_events`) marked with an MCP badge. These traces feed the dashboard, the "new endpoint" alerts and rules, and a rule can target agents with `op.channel = mcp`.
+**Rules apply to the agent too:** each call first runs the request-phase rules as `op.name` = `policy.read`, `rules.save`, `rules.delete` or `hooks.save`, with `op.channel = mcp`. The seed ships two examples, both off:
+
+- "Agents can't change rules over MCP": agents can still read the policy but not change it, including switching that rule off.
+- "Block MCP for now": refuses every MCP call.
+
+**Monitoring:** every MCP message is a trace (`mcp.initialize`, `mcp.tools/list`, `mcp.tools/call:save_rule`, …) with an MCP badge. These traces feed the dashboard, rules and the "new endpoint" alerts.
+
+**Discovery:** `GET /.well-known/mcp/server-card.json` is public. It describes the endpoint, the auth and the tools, and fetching it is traced as `mcp.server-card`.
 
 ### Code layout
 
@@ -165,10 +172,10 @@ pnpm dev
 
 Each app is its own Vercel project, with its root directory set to its folder:
 
-| App | Vercel project | Production |
-| --- | -------------- | ---------- |
-| Chaperone | `data-chaperone` | https://data-chaperone.vercel.app |
-| Fake Google | `data-chaperone-google` | https://data-chaperone-google.vercel.app |
+| App         | Vercel project              | Production                                   |
+| ----------- | --------------------------- | -------------------------------------------- |
+| Chaperone   | `data-chaperone`            | https://data-chaperone.vercel.app            |
+| Fake Google | `data-chaperone-google`     | https://data-chaperone-google.vercel.app     |
 | Third party | `data-chaperone-thirdparty` | https://data-chaperone-thirdparty.vercel.app |
 
 - Merging to `main` deploys all three to production, and every branch gets previews.
