@@ -76,7 +76,12 @@ export default function Rules() {
   const policy = api.policy.get.useQuery(undefined, {
     refetchInterval: 10_000,
   });
-  const done = { onSuccess: () => utils.policy.invalidate() };
+  const [failure, setFailure] = useState<string | null>(null);
+  const done = {
+    onMutate: () => setFailure(null),
+    onSuccess: () => utils.policy.invalidate(),
+    onError: (e: { message: string }) => setFailure(e.message),
+  };
   const toggle = api.policy.toggleRule.useMutation(done);
   const override = api.policy.overrideRule.useMutation(done);
   const pauseAll = api.policy.pauseAllRules.useMutation(done);
@@ -144,6 +149,17 @@ export default function Rules() {
           </button>
         </div>
       </div>
+      {failure && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200"
+        >
+          <span>That change didn&apos;t save: {failure}</span>
+          <button className="underline" onClick={() => setFailure(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <Card
         title="Hooks"
@@ -386,6 +402,7 @@ function RuleEditor({
       void utils.policy.invalidate();
       onClose();
     },
+    onError: (e) => setError(e.message),
   });
 
   const submit = () => {

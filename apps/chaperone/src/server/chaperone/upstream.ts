@@ -75,26 +75,34 @@ async function fetchToken(subject: string, trace: Trace): Promise<string> {
     key.private_key,
     key.private_key_id,
   );
+  // Timed through the body read, and even when the fetch fails, so a slow or
+  // unreachable token endpoint never shows up as unexplained Chaperone time.
   const started = performance.now();
-  const res = await fetch(key.token_uri, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion,
-    }),
-  });
-  trace.upstreamTokenMs += performance.now() - started;
   trace.event.upstreamCalls++;
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(key.token_uri, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+    });
+    text = await res.text();
+  } finally {
+    trace.upstreamTokenMs += performance.now() - started;
+  }
   if (!res.ok) {
     trace.step({
       kind: "upstream",
       ref: "token",
       outcome: `http ${res.status}`,
     });
-    throw new UpstreamError(res.status, await res.text());
+    throw new UpstreamError(res.status, text);
   }
-  const body = (await res.json()) as {
+  const body = JSON.parse(text) as {
     access_token: string;
     expires_in: number;
   };
@@ -149,6 +157,26 @@ export type UpstreamResponse = {
 const CACHE_TTL_MS = 15_000;
 
 /**
+ * Parameters that don't change what Google returns once Chaperone has parsed
+ * it: `alt=json` is the default, and `prettyPrint` is only whitespace.
+ */
+const NO_EFFECT = (k: string, v: string) =>
+  k === "prettyPrint" || (k === "alt" && v === "json");
+
+/**
+ * The query in one canonical form (sorted, no-effect parameters dropped), so
+ * the same request written differently is one cache entry.
+ */
+export function normalizedQuery(params: URLSearchParams): string {
+  const kept = [...params]
+    .filter(([k, v]) => !NO_EFFECT(k, v))
+    .sort(([a, x], [b, y]) =>
+      a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0,
+    );
+  return kept.length ? `?${new URLSearchParams(kept).toString()}` : "";
+}
+
+/**
  * GET from Google as `subject`. Raw responses are cached per (subject, URL)
  * and policy is applied on every read, so one user's view is never served
  * to another and rule changes apply to cached data immediately.
@@ -159,7 +187,7 @@ export async function upstreamGet(
   subject: string,
   trace: Trace,
 ): Promise<UpstreamResponse> {
-  const url = `${googleBaseUrl()}${path}?${params.toString()}`;
+  const url = `${googleBaseUrl()}${path}${normalizedQuery(params)}`;
   const cacheKey = `upstream:${subject}:${url}`;
   const cached = cacheGet<UpstreamResponse>(cacheKey);
   if (cached) {
@@ -171,19 +199,26 @@ export async function upstreamGet(
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await upstreamToken(subject, trace);
+    // Every attempt counts (a 401 retry is two round trips to Google), timed
+    // through the body read and even when the fetch throws.
     const started = performance.now();
-    const res = await fetch(url, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    trace.upstreamMs += performance.now() - started;
     trace.event.upstreamCalls++;
+    let res: Response;
+    let text: string;
+    try {
+      res = await fetch(url, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      text = await res.text();
+    } finally {
+      trace.upstreamMs += performance.now() - started;
+    }
     // A rejected token (e.g. Google was reseeded) gets one fresh retry.
     if (res.status === 401 && attempt === 0) {
       tokens.delete(subject);
       continue;
     }
     const contentType = res.headers.get("content-type") ?? "application/json";
-    const text = await res.text();
     let body: unknown = text;
     try {
       body = JSON.parse(text);

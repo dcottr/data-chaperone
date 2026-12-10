@@ -1,4 +1,5 @@
 import { authenticate, type AuthedClient } from "./client-auth";
+import { denialMessage } from "./deny";
 import { errors } from "./errors";
 import { isMcpToken } from "./mcp-access";
 import {
@@ -192,7 +193,7 @@ async function checkGate(
     const opaque = denial.disclosure === "opaque";
     return {
       kind: "denied",
-      message: opaque ? "Not Found" : denial.reason,
+      message: opaque ? "Not Found" : denialMessage(denial),
       status: opaque ? 404 : (denial.status ?? 403),
     };
   } catch (e) {

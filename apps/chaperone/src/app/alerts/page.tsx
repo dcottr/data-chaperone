@@ -54,14 +54,18 @@ export default function Alerts() {
             <tbody>
               {alerts.data!.map((a) => (
                 <tr key={a.id} className="border-t border-stone-100">
-                  <td className="py-2">{a.summary}</td>
-                  <td className="font-mono text-xs text-stone-500">{a.kind}</td>
+                  <td className="py-2 pr-3 [overflow-wrap:anywhere]">
+                    {a.summary}
+                  </td>
+                  <td className="font-mono text-xs break-all text-stone-500">
+                    {a.kind}
+                  </td>
                   <td>{a.count}</td>
-                  <td className="text-xs text-stone-500">
+                  <td className="text-xs whitespace-nowrap text-stone-500">
                     {a.lastSeenAt.toLocaleString()}
                   </td>
                   <td className="text-xs">{a.status}</td>
-                  <td className="space-x-2 text-right text-xs">
+                  <td className="space-x-2 text-right text-xs whitespace-nowrap">
                     {a.status !== "acknowledged" && (
                       <button
                         className="text-teal-700"

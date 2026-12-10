@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { denialResponse } from "~/server/chaperone/deny";
 import { runEvent, runGate } from "~/server/chaperone/pipeline";
 import { EXECS, HOOK_SETTINGS, RULES } from "~/server/seed/rules";
-import { GOOGLE_404, context, policy, rule, trace } from "../helpers";
+import { context, policy, rule, trace } from "../helpers";
 import { HOOLI_EMAIL, findLeaks } from "../leaks";
 
 /** The real demo policy, as the seed writes it. */
@@ -118,13 +118,17 @@ describe("seed policy: token and request gates", () => {
   });
 
   for (const exec of EXECS) {
-    test(`${exec}'s calendar is an opaque 404, identical to Google's`, async () => {
+    test(`${exec}'s calendar is a 403 naming the rule`, async () => {
       const ctx = context(seeded(), { actor: ALICE, calendarId: exec });
       const denial = await runGate("request", ctx, trace());
       assert.ok(denial);
       const res = denialResponse(denial, trace());
-      assert.equal(res.status, 404);
-      assert.equal(await res.text(), GOOGLE_404);
+      assert.equal(res.status, 403);
+      const body = (await res.json()) as { error: { message: string } };
+      assert.match(
+        body.error.message,
+        /^Chaperone rule violated: "Exec calendars are off-limits"\./,
+      );
     });
   }
 

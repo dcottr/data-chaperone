@@ -8,6 +8,8 @@ export const env = createEnv({
    */
   server: {
     DATABASE_URL: z.string().url().optional(),
+    /** "off" disables the demo reset endpoint. */
+    DEMO_RESET: z.enum(["on", "off"]).default("on"),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -19,7 +21,10 @@ export const env = createEnv({
    * `NEXT_PUBLIC_`.
    */
   client: {
-    // NEXT_PUBLIC_CLIENTVAR: z.string(),
+    /** Chaperone, which resets all three demo apps. */
+    NEXT_PUBLIC_CHAPERONE_URL: z.string().url().optional(),
+    /** "off" hides the demo-controls overlay. */
+    NEXT_PUBLIC_DEMO_OVERLAY: z.enum(["on", "off"]).default("on"),
   },
 
   /**
@@ -28,6 +33,9 @@ export const env = createEnv({
    */
   runtimeEnv: {
     DATABASE_URL: process.env.DATABASE_URL,
+    DEMO_RESET: process.env.DEMO_RESET,
+    NEXT_PUBLIC_CHAPERONE_URL: process.env.NEXT_PUBLIC_CHAPERONE_URL,
+    NEXT_PUBLIC_DEMO_OVERLAY: process.env.NEXT_PUBLIC_DEMO_OVERLAY,
     NODE_ENV: process.env.NODE_ENV,
     // NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,
   },

@@ -11,10 +11,15 @@ import { McpBadge, TraceTable } from "~/app/_components/trace-table";
 import { api } from "~/trpc/react";
 
 const WINDOWS = [
-  { label: "15 min", value: 15 },
-  { label: "1 hour", value: 60 },
-  { label: "24 hours", value: 1440 },
+  { label: "15 min", value: 15, phrase: "the last 15 min" },
+  { label: "1 hour", value: 60, phrase: "the last hour" },
+  { label: "24 hours", value: 1440, phrase: "the last 24 hours" },
 ];
+
+/** "the last 15 min" etc., for the window the stats were computed over. */
+function windowPhrase(min: number) {
+  return WINDOWS.find((w) => w.value === min)?.phrase ?? `the last ${min} min`;
+}
 
 export default function Overview() {
   const [windowMin, setWindowMin] = useState(15);
@@ -40,6 +45,7 @@ export default function Overview() {
       <SystemMap
         links={links.data}
         requests={k?.requests ?? 0}
+        windowLabel={windowPhrase(s?.windowMin ?? windowMin)}
         denied={k?.denied ?? 0}
         modified={k?.modified ?? 0}
         upstreamCalls={k?.upstreamCalls ?? 0}
@@ -87,7 +93,7 @@ export default function Overview() {
           tone="teal"
           sub={
             k
-              ? `p50 ${ms(k.overheadP50)} · Google p50 ${ms(k.upstreamP50)}`
+              ? `p50 ${ms(k.overheadP50)} · Google p50 ${ms(k.upstreamP50)} · token hop p50 ${ms(k.tokenEndpointP50)}`
               : undefined
           }
         />
@@ -99,21 +105,18 @@ export default function Overview() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card
-          title="Requests by decision"
-          subtitle="Each bar is a time bucket; hover for counts"
-        >
+        <Card title="Requests by decision">
           {s && <DecisionBars series={s.series} />}
         </Card>
         <Card
           title="Latency"
-          subtitle="What Chaperone added, against time spent waiting on Google"
+          subtitle="Time Chaperone added to proxied calls (including fetching its own Google token), against time waiting on Google"
         >
           {s && <LatencyLines series={s.series} />}
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="By client">
           <Breakdown rows={s?.byClient ?? []} />
         </Card>
@@ -138,24 +141,26 @@ export default function Overview() {
           (s?.anomalies ?? []).length === 0 ? (
             <p className="text-sm text-stone-400">Nothing unusual.</p>
           ) : (
-            <ul className="space-y-1.5 text-sm">
+            <ul className="min-w-0 space-y-1.5 text-sm">
               {(alerts.data ?? []).slice(0, 5).map((a) => (
-                <li key={a.id} className="flex gap-2">
+                <li key={a.id} className="flex min-w-0 gap-2">
                   <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-                  <span>
+                  <span className="min-w-0 flex-1 truncate" title={a.summary}>
                     {a.summary}
-                    {a.count > 1 && (
-                      <span className="text-stone-400"> ×{a.count}</span>
-                    )}
                   </span>
+                  {a.count > 1 && (
+                    <span className="shrink-0 text-stone-400">×{a.count}</span>
+                  )}
                 </li>
               ))}
               {(s?.anomalies ?? []).map((a, i) => (
-                <li key={`an-${i}`} className="flex gap-2">
+                <li key={`an-${i}`} className="flex min-w-0 gap-2">
                   <span
                     className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${a.severity === "alert" ? "bg-red-500" : "bg-amber-400"}`}
                   />
-                  <span>{a.summary}</span>
+                  <span className="min-w-0 flex-1 truncate" title={a.summary}>
+                    {a.summary}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -297,6 +302,7 @@ function Breakdown({ rows }: { rows: Row[] }) {
 function SystemMap({
   links,
   requests,
+  windowLabel,
   denied,
   modified,
   upstreamCalls,
@@ -308,6 +314,7 @@ function SystemMap({
     googleRegion: string;
   };
   requests: number;
+  windowLabel: string;
   denied: number;
   modified: number;
   upstreamCalls: number;
@@ -346,30 +353,35 @@ function SystemMap({
       <div className="flex-1">{body}</div>
     );
   };
+  // Data flows left to right (Google → Chaperone → Zynq); the label counts
+  // the requests that travel the other way to fetch it.
   const Arrow = ({ label }: { label: string }) => (
-    <div className="flex w-36 flex-col items-center text-[11px] text-stone-500">
+    <div className="flex w-44 shrink-0 flex-col items-center text-center text-[11px] text-stone-500">
       <span>{label}</span>
-      <span className="w-full border-t border-dashed border-stone-300" />
+      <span className="flex w-full items-center">
+        <span className="flex-1 border-t border-dashed border-stone-300" />
+        <span className="-ml-1 leading-none text-stone-400">▸</span>
+      </span>
     </div>
   );
   return (
     <div className="flex items-center gap-2 rounded-xl bg-stone-100/70 p-3">
       <Node
-        title="Zynq"
-        sub="Third-party app · holds a Chaperone key only"
-        href={links?.thirdparty}
+        title="Google"
+        sub="Holds Hooli's data · trusts only Chaperone"
+        href={links?.google}
       />
-      <Arrow label={`${requests} requests in window`} />
+      <Arrow label={`${upstreamCalls} calls to Google`} />
       <Node
         title="Chaperone"
         sub={`${denied} denied · ${modified} modified · ${links ? `${links.instance} → Google ${links.googleRegion}` : ""}`}
         accent
       />
-      <Arrow label={`${upstreamCalls} calls`} />
+      <Arrow label={`${requests} requests in ${windowLabel}`} />
       <Node
-        title="Google"
-        sub="Holds Hooli's data · trusts only Chaperone"
-        href={links?.google}
+        title="Zynq"
+        sub="Third-party app · holds a Chaperone key only"
+        href={links?.thirdparty}
       />
     </div>
   );

@@ -38,7 +38,33 @@ export const RULES: RuleSeed[] = [
     name: "Exec calendars are off-limits",
     phase: "request",
     condition: { path: "op.calendarId", op: "in", value: EXECS },
-    action: { type: "deny", reason: "Exec calendar", disclosure: "opaque" },
+    action: {
+      type: "deny",
+      reason: "Exec calendars are off-limits to third-party apps.",
+      disclosure: "explain",
+    },
+  },
+  {
+    name: "No full-text search",
+    phase: "request",
+    condition: { path: "op.params.q", op: "exists" },
+    action: {
+      type: "deny",
+      reason:
+        "Full-text search (q) isn't allowed: a match reveals what an event says, even when Chaperone hides it.",
+      disclosure: "explain",
+    },
+  },
+  {
+    name: "No reads more than a year back",
+    phase: "request",
+    condition: { path: "op.window.daysBack", op: "gt", value: 366 },
+    action: {
+      type: "deny",
+      reason:
+        "Requests may reach at most a year into the past: set timeMin within the last year.",
+      disclosure: "explain",
+    },
   },
   // First among event rules: a transform's `keep` would strip `visibility`
   // and let a private exec meeting through as a Busy block.
@@ -188,6 +214,6 @@ export const HOOK_SETTINGS = [
     hookId: "rate-limit",
     enabled: true,
     priority: 20,
-    config: { perMinute: 120 },
+    config: { perMinute: 120, perTenSeconds: 40 },
   },
 ];

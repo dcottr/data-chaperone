@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "~/server/db";
 import { chaperoneAccessToken, chaperoneClient } from "~/server/db/schema";
 import { parseJwt, randomToken, sha256 } from "./crypto";
+import { denialMessage } from "./deny";
 import { oauthError } from "./errors";
 import { baseContext, PolicyError, runGate } from "./pipeline";
 import { loadPolicy } from "./policy";
@@ -123,7 +124,7 @@ export async function handleToken(req: Request): Promise<Response> {
       trace.event.denyRule = denial.by;
       trace.event.denyReason = denial.reason;
       return trace.finish(
-        oauthError(403, "access_denied", denial.reason),
+        oauthError(403, "access_denied", denialMessage(denial)),
         "denied",
       );
     }

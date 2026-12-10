@@ -19,6 +19,11 @@ export type HookContext = {
     tool?: string;
     calendarId?: string;
     params: Record<string, string>;
+    /**
+     * How far the request reaches, in whole days from now, for rules like
+     * "no reads more than a year back". A missing bound counts as unbounded.
+     */
+    window?: { daysBack: number; daysAhead: number };
   };
   now: { iso: string; hour: number; weekday: number };
   config: Record<string, unknown>;
@@ -43,6 +48,8 @@ export type Verdict =
   | {
       type: "deny";
       reason: string;
+      /** The rule that denied, when a rule did (the rules hook sets it). */
+      rule?: string;
       disclosure?: "explain" | "opaque";
       status?: number;
       googleReason?: string;
@@ -60,6 +67,8 @@ export type Hook = {
   name: string;
   description: string;
   defaultConfig: Record<string, unknown>;
+  /** How long the hook may take before the call fails (default 100ms). */
+  timeoutMs?: number;
   token?: (ctx: HookContext) => Verdict | Promise<Verdict>;
   request?: (ctx: HookContext) => Verdict | Promise<Verdict>;
   event?: (

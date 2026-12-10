@@ -8,7 +8,11 @@ const HOOK_TIMEOUT_MS = 100;
 
 export class PolicyError extends Error {}
 
-export type Denial = Extract<Verdict, { type: "deny" }> & { by: string };
+/** A deny verdict, with the hook that gave it (`by` is its id). */
+export type Denial = Extract<Verdict, { type: "deny" }> & {
+  by: string;
+  hookName: string;
+};
 
 /** Enabled hooks for a phase, in priority order (lower first). */
 function hooksFor(policy: PolicyState, phase: Phase, hooks: Hook[]) {
@@ -19,6 +23,7 @@ function hooksFor(policy: PolicyState, phase: Phase, hooks: Hook[]) {
 }
 
 async function run<T>(hook: Hook, fn: () => T | Promise<T>): Promise<T> {
+  const timeoutMs = hook.timeoutMs ?? HOOK_TIMEOUT_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -27,11 +32,9 @@ async function run<T>(hook: Hook, fn: () => T | Promise<T>): Promise<T> {
         timer = setTimeout(
           () =>
             reject(
-              new PolicyError(
-                `Hook ${hook.id} timed out after ${HOOK_TIMEOUT_MS}ms`,
-              ),
+              new PolicyError(`Hook ${hook.id} timed out after ${timeoutMs}ms`),
             ),
-          HOOK_TIMEOUT_MS,
+          timeoutMs,
         );
       }),
     ]);
@@ -92,7 +95,7 @@ export async function runGate(
       );
       if (verdict.type === "deny") {
         trace.step({ kind: "hook", ref: hook.id, outcome: "deny" });
-        return { ...verdict, by: hook.id };
+        return { ...verdict, by: hook.id, hookName: hook.name };
       }
       if (verdict.type === "allow") {
         trace.step({ kind: "hook", ref: hook.id, outcome: "allow" });
@@ -128,7 +131,10 @@ export async function runEvent(
       if (verdict.type === "allow") break;
       if (verdict.type === "drop") return { type: "drop" };
       if (verdict.type === "deny")
-        return { type: "deny", denial: { ...verdict, by: hook.id } };
+        return {
+          type: "deny",
+          denial: { ...verdict, by: hook.id, hookName: hook.name },
+        };
       if (verdict.type === "transform") {
         current = verdict.value;
         modified = true;

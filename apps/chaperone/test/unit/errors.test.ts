@@ -27,6 +27,7 @@ describe("denials", () => {
         reason: "Exec calendar",
         disclosure: "opaque",
         by: "rules",
+        hookName: "Rules",
       },
       t,
     );
@@ -43,13 +44,61 @@ describe("denials", () => {
     assert.equal(t.event.denyRule, "rules");
   });
 
-  test("an explained denial is a 403 with the rule's reason", async () => {
+  // Regression: opaque denials said `x-chaperone-decision: denied` and
+  // `upstream;dur=0`, while Google's own 404 said `allowed` with real timing.
+  test("an opaque denial and Google's own 404 carry the same headers", async () => {
+    const denied = trace();
+    const opaque = denied.finish(
+      denialResponse(
+        {
+          type: "deny",
+          reason: "Exec",
+          disclosure: "opaque",
+          by: "rules",
+          hookName: "Rules",
+        },
+        denied,
+      ),
+      "denied",
+    );
+    const passed = trace();
+    passed.event.itemsIn = 0;
+    const google = passed.finish(
+      new Response(GOOGLE_404, {
+        status: 404,
+        headers: { "content-type": "application/json; charset=UTF-8" },
+      }),
+      "allowed",
+    );
+    const names = (r: Response) => [...r.headers.keys()].sort();
+    assert.deepEqual(names(opaque), names(google));
+    for (const h of [
+      "x-chaperone-decision",
+      "server-timing",
+      "x-chaperone-items",
+    ]) {
+      assert.equal(opaque.headers.get(h), null, h);
+    }
+    assert.ok(opaque.headers.get("x-chaperone-trace"));
+    assert.equal(await opaque.text(), await google.text());
+  });
+
+  test("allowed responses still carry the diagnostic headers", () => {
+    const t = trace();
+    const res = t.finish(Response.json({ items: [] }), "allowed");
+    assert.equal(res.headers.get("x-chaperone-decision"), "allowed");
+    assert.match(res.headers.get("server-timing") ?? "", /upstream;dur=/);
+  });
+
+  test("an explained denial is a 403 naming the Chaperone rule", async () => {
     const res = denialResponse(
       {
         type: "deny",
         reason: "Third-party apps may not act as the CEO.",
+        rule: "Never act as the CEO",
         disclosure: "explain",
         by: "rules",
+        hookName: "Rules",
       },
       trace(),
     );
@@ -57,10 +106,12 @@ describe("denials", () => {
     assert.deepEqual(await res.json(), {
       error: {
         code: 403,
-        message: "Third-party apps may not act as the CEO.",
+        message:
+          'Chaperone rule violated: "Never act as the CEO". Third-party apps may not act as the CEO.',
         errors: [
           {
-            message: "Third-party apps may not act as the CEO.",
+            message:
+              'Chaperone rule violated: "Never act as the CEO". Third-party apps may not act as the CEO.',
             domain: "chaperone",
             reason: "policyDenied",
           },
@@ -78,6 +129,7 @@ describe("denials", () => {
         status: 429,
         googleReason: "rateLimitExceeded",
         by: "rate-limit",
+        hookName: "Rate limit per client",
       },
       trace(),
     );
@@ -86,7 +138,8 @@ describe("denials", () => {
     assert.equal(body.error.code, 429);
     assert.equal(body.error.status, "RESOURCE_EXHAUSTED");
     assert.deepEqual(body.error.errors[0], {
-      message: "Slow down",
+      message:
+        'Chaperone hook "Rate limit per client" refused this request. Slow down',
       domain: "chaperone",
       reason: "rateLimitExceeded",
     });
@@ -122,8 +175,13 @@ describe("events.list parameters", () => {
     });
   });
 
+  test("'q' is forwarded: the seeded \"No full-text search\" rule governs it", () => {
+    assert.deepEqual(pickParams(new URLSearchParams({ q: "x" })), {
+      params: { q: "x" },
+    });
+  });
+
   for (const name of [
-    "q",
     "fields",
     "maxAttendees",
     "privateExtendedProperty",

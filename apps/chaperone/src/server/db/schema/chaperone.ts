@@ -180,3 +180,20 @@ export const chaperoneUsage = pgTable(
   },
   (t) => [primaryKey({ columns: [t.clientKey, t.operation] })],
 );
+
+/**
+ * Rate-limit counters, shared by every server instance (serverless spreads a
+ * burst over many, so in-memory counts would never trip). One row per client
+ * and fixed window, e.g. `10s:179675601`; quota state, not logs. Expired rows
+ * are swept as new windows open.
+ */
+export const chaperoneRateCount = pgTable(
+  "chaperone_rate_count",
+  {
+    clientId: text().notNull(),
+    bucket: text().notNull(),
+    count: integer().notNull().default(0),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.clientId, t.bucket] })],
+);

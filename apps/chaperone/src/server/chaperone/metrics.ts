@@ -1,5 +1,6 @@
 import type { TraceEvent } from "./trace";
 import { sharedMap } from "./shared";
+import { proxied, tokenGrant } from "./stats";
 
 /**
  * A tiny Prometheus registry: counters, gauges and histograms with labels,
@@ -81,13 +82,25 @@ export const M = {
   }),
   overhead: define({
     name: "chaperone_request_overhead_seconds",
-    help: "Time Chaperone added to a request (total minus time waiting on Google). Target: p95 <= 50ms.",
+    help: "Time Chaperone added to a proxied request: total minus Calendar API round trips, so its own Google token fetch counts. Requests refused before reaching Google, and the token endpoint, are not observed. Target: p95 <= 50ms.",
     kind: "histogram",
     buckets: LATENCY,
   }),
   upstream: define({
     name: "chaperone_upstream_seconds",
-    help: "Time spent waiting on Google (token exchange plus API), for requests that called it.",
+    help: "Time spent waiting on Google's Calendar API (all attempts), for requests that called it.",
+    kind: "histogram",
+    buckets: LATENCY,
+  }),
+  upstreamToken: define({
+    name: "chaperone_upstream_token_seconds",
+    help: "Chaperone fetching its own Google token for a subject (already counted in overhead).",
+    kind: "histogram",
+    buckets: LATENCY,
+  }),
+  tokenEndpoint: define({
+    name: "chaperone_token_endpoint_seconds",
+    help: "Chaperone's /token endpoint, called by clients instead of Google's, for grants it issued.",
     kind: "histogram",
     buckets: LATENCY,
   }),
@@ -168,13 +181,17 @@ export function recordTrace(e: TraceEvent) {
     status: String(e.status),
     client,
   });
-  observe(M.overhead, { operation: e.operation }, e.timing.overheadMs / 1000);
-  if (e.upstreamCalls > 0) {
-    observe(
-      M.upstream,
-      { operation: e.operation },
-      (e.timing.upstreamMs + e.timing.upstreamTokenMs) / 1000,
-    );
+  if (proxied(e)) {
+    observe(M.overhead, { operation: e.operation }, e.timing.overheadMs / 1000);
+  }
+  if (e.timing.upstreamMs > 0) {
+    observe(M.upstream, { operation: e.operation }, e.timing.upstreamMs / 1000);
+  }
+  if (e.timing.upstreamTokenMs > 0) {
+    observe(M.upstreamToken, {}, e.timing.upstreamTokenMs / 1000);
+  }
+  if (tokenGrant(e)) {
+    observe(M.tokenEndpoint, {}, e.timing.totalMs / 1000);
   }
   if (e.cacheHits) inc(M.cache, { result: "hit" }, e.cacheHits);
   if (e.cacheMisses) inc(M.cache, { result: "miss" }, e.cacheMisses);

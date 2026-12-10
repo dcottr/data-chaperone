@@ -162,10 +162,10 @@ describe("leak probe", { skip: skip ?? false }, () => {
     for (const who of [...STAFF, ...EXECS.slice(1)]) {
       for (const cal of ["primary", ...ROOMS]) {
         const r = await list(who, cal);
-        if (r.status === 404) {
+        if (r.status === 403) {
           assert.ok(
             cal === "primary" && EXECS.includes(who),
-            `unexpected 404 for ${who} on ${cal}`,
+            `unexpected 403 for ${who} on ${cal}`,
           );
           continue;
         }
@@ -226,41 +226,27 @@ describe("leak probe", { skip: skip ?? false }, () => {
     }
   });
 
-  test("an exec's calendar looks exactly like a calendar that doesn't exist", async () => {
-    const missing = await list("alice@hooli.com", "nobody@hooli.com");
-    assert.equal(missing.status, 404);
+  test("an exec's calendar is a 403 naming the Chaperone rule", async () => {
     for (const exec of EXECS) {
       const r = await list("alice@hooli.com", exec);
-      assert.equal(r.status, 404);
-      assert.equal(
+      assert.equal(r.status, 403);
+      assert.match(
         r.text,
-        missing.text,
-        `${exec}'s body differs from Google's 404`,
-      );
-      assert.equal(
-        r.headers.get("content-type"),
-        missing.headers.get("content-type"),
+        /Chaperone rule violated: \\"Exec calendars are off-limits\\"/,
       );
     }
   });
 
-  // Known leak, not fixed yet: opaque denials say `x-chaperone-decision:
-  // denied` (and `upstream;dur=0`), while Google's own 404 says `allowed`.
-  test(
-    "an exec's calendar is indistinguishable by Chaperone's headers",
-    { todo: "x-chaperone-decision and server-timing reveal opaque denials" },
-    async () => {
-      const missing = await list("alice@hooli.com", "nobody@hooli.com");
-      const exec = await list("alice@hooli.com", "priya@hooli.com");
-      assert.equal(
-        exec.headers.get("x-chaperone-decision"),
-        missing.headers.get("x-chaperone-decision"),
-        "x-chaperone-decision tells an opaque denial apart from a real 404",
-      );
-    },
-  );
+  test("'q' is denied by the \"No full-text search\" rule", async () => {
+    const r = await list("alice@hooli.com", "primary", {
+      ...WINDOW,
+      q: "diane",
+    });
+    assert.equal(r.status, 403);
+    assert.match(r.text, /Full-text search/);
+  });
 
-  for (const param of ["q", "fields", "maxAttendees"]) {
+  for (const param of ["fields", "maxAttendees"]) {
     test(`'${param}' is refused`, async () => {
       const r = await list("alice@hooli.com", "primary", {
         ...WINDOW,
