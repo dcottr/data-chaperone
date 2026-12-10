@@ -35,7 +35,7 @@ Chaperone also speaks [MCP](https://modelcontextprotocol.io) at `POST /mcp` (Str
 - `list_events` (`calendarId`, `timeMin`, `timeMax`, `maxResults`) runs the exact code path of `GET .../events`, so the same rules deny, drop, scrub and pseudonymize.
 - `list_policy`, `save_rule`, `delete_rule` and `save_hook` read and change rules and hooks with the same code the Rules page uses. `save_rule` and `save_hook` change only the fields given (`{id, enabled: false}` switches a rule off). Hooks are built in, so they can be switched on or off and configured but not added. Each call first runs the request-phase rules as `op.name` = `policy.read`, `rules.save`, `rules.delete` or `hooks.save`. Every change raises an alert saying who changed what. The seed ships "Agents can't change rules over MCP (example, off)": switch it on and agents can still read the policy but not change it, including that rule itself.
 
-Discovery: `GET /.well-known/mcp/server-card.json` is public and describes the endpoint, the auth (bearer token from `/token`) and the tools. The dashboard links to it from the Chaperone box ("Also an MCP server ↗"). Fetching it is traced as `mcp.server-card`.
+Discovery: `GET /.well-known/mcp/server-card.json` is public and describes the endpoint, the auth (bearer token from `/token`) and the tools. Fetching it is traced as `mcp.server-card`.
 
 The agent authenticates with a normal Chaperone access token, so token rules still apply (no agent can act as the CEO). To get one and a ready-made client config:
 
