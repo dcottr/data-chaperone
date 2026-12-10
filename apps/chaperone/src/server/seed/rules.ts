@@ -38,7 +38,11 @@ export const RULES: RuleSeed[] = [
     name: "Exec calendars are off-limits",
     phase: "request",
     condition: { path: "op.calendarId", op: "in", value: EXECS },
-    action: { type: "deny", reason: "Exec calendar", disclosure: "opaque" },
+    action: {
+      type: "deny",
+      reason: "Exec calendars are off-limits to third-party apps.",
+      disclosure: "explain",
+    },
   },
   {
     name: "No full-text search",

@@ -162,10 +162,10 @@ describe("leak probe", { skip: skip ?? false }, () => {
     for (const who of [...STAFF, ...EXECS.slice(1)]) {
       for (const cal of ["primary", ...ROOMS]) {
         const r = await list(who, cal);
-        if (r.status === 404) {
+        if (r.status === 403) {
           assert.ok(
             cal === "primary" && EXECS.includes(who),
-            `unexpected 404 for ${who} on ${cal}`,
+            `unexpected 403 for ${who} on ${cal}`,
           );
           continue;
         }
@@ -226,34 +226,15 @@ describe("leak probe", { skip: skip ?? false }, () => {
     }
   });
 
-  test("an exec's calendar looks exactly like a calendar that doesn't exist", async () => {
-    const missing = await list("alice@hooli.com", "nobody@hooli.com");
-    assert.equal(missing.status, 404);
+  test("an exec's calendar is a 403 naming the Chaperone rule", async () => {
     for (const exec of EXECS) {
       const r = await list("alice@hooli.com", exec);
-      assert.equal(r.status, 404);
-      assert.equal(
+      assert.equal(r.status, 403);
+      assert.match(
         r.text,
-        missing.text,
-        `${exec}'s body differs from Google's 404`,
-      );
-      assert.equal(
-        r.headers.get("content-type"),
-        missing.headers.get("content-type"),
+        /Chaperone rule violated: \\"Exec calendars are off-limits\\"/,
       );
     }
-  });
-
-  test("an exec's calendar is indistinguishable by Chaperone's headers", async () => {
-    const missing = await list("alice@hooli.com", "nobody@hooli.com");
-    const exec = await list("alice@hooli.com", "priya@hooli.com");
-    const names = (h: Headers) =>
-      [...h.keys()]
-        .filter((k) => k.startsWith("x-chaperone") || k === "server-timing")
-        .sort();
-    assert.deepEqual(names(exec.headers), names(missing.headers));
-    assert.equal(exec.headers.get("x-chaperone-decision"), null);
-    assert.equal(exec.headers.get("server-timing"), null);
   });
 
   test("'q' is denied by the \"No full-text search\" rule", async () => {

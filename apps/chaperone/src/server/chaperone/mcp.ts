@@ -1,4 +1,5 @@
 import { authenticate, type AuthedClient } from "./client-auth";
+import { denialMessage } from "./deny";
 import { errors } from "./errors";
 import { listEvents } from "./events-list";
 import { baseContext, PolicyError, runGate } from "./pipeline";
@@ -204,7 +205,9 @@ async function gate(
     const opaque = denial.disclosure === "opaque";
     const status = opaque ? 404 : (denial.status ?? 403);
     return trace.finish(
-      rpcError(id, -32001, opaque ? "Not Found" : denial.reason, { status }),
+      rpcError(id, -32001, opaque ? "Not Found" : denialMessage(denial), {
+        status,
+      }),
       "denied",
       status,
     );

@@ -27,6 +27,7 @@ describe("denials", () => {
         reason: "Exec calendar",
         disclosure: "opaque",
         by: "rules",
+        hookName: "Rules",
       },
       t,
     );
@@ -49,7 +50,13 @@ describe("denials", () => {
     const denied = trace();
     const opaque = denied.finish(
       denialResponse(
-        { type: "deny", reason: "Exec", disclosure: "opaque", by: "rules" },
+        {
+          type: "deny",
+          reason: "Exec",
+          disclosure: "opaque",
+          by: "rules",
+          hookName: "Rules",
+        },
         denied,
       ),
       "denied",
@@ -83,13 +90,15 @@ describe("denials", () => {
     assert.match(res.headers.get("server-timing") ?? "", /upstream;dur=/);
   });
 
-  test("an explained denial is a 403 with the rule's reason", async () => {
+  test("an explained denial is a 403 naming the Chaperone rule", async () => {
     const res = denialResponse(
       {
         type: "deny",
         reason: "Third-party apps may not act as the CEO.",
+        rule: "Never act as the CEO",
         disclosure: "explain",
         by: "rules",
+        hookName: "Rules",
       },
       trace(),
     );
@@ -97,10 +106,12 @@ describe("denials", () => {
     assert.deepEqual(await res.json(), {
       error: {
         code: 403,
-        message: "Third-party apps may not act as the CEO.",
+        message:
+          'Chaperone rule violated: "Never act as the CEO". Third-party apps may not act as the CEO.',
         errors: [
           {
-            message: "Third-party apps may not act as the CEO.",
+            message:
+              'Chaperone rule violated: "Never act as the CEO". Third-party apps may not act as the CEO.',
             domain: "chaperone",
             reason: "policyDenied",
           },
@@ -118,6 +129,7 @@ describe("denials", () => {
         status: 429,
         googleReason: "rateLimitExceeded",
         by: "rate-limit",
+        hookName: "Rate limit per client",
       },
       trace(),
     );
@@ -126,7 +138,8 @@ describe("denials", () => {
     assert.equal(body.error.code, 429);
     assert.equal(body.error.status, "RESOURCE_EXHAUSTED");
     assert.deepEqual(body.error.errors[0], {
-      message: "Slow down",
+      message:
+        'Chaperone hook "Rate limit per client" refused this request. Slow down',
       domain: "chaperone",
       reason: "rateLimitExceeded",
     });

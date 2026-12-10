@@ -26,12 +26,19 @@ export function TraceDetail({ id }: { id: string }) {
     );
   const total = Math.max(t.timing.totalMs, 1);
   const segments = [
-    { label: "Google token", v: t.timing.upstreamTokenMs, c: "bg-stone-300" },
     { label: "Google", v: t.timing.upstreamMs, c: "bg-stone-400" },
+    {
+      label: "Chaperone → Google token",
+      v: t.timing.upstreamTokenMs,
+      c: "bg-teal-700",
+    },
     { label: "Hooks", v: t.timing.hooksMs, c: "bg-teal-500" },
     {
       label: "Other Chaperone",
-      v: Math.max(0, t.timing.overheadMs - t.timing.hooksMs),
+      v: Math.max(
+        0,
+        t.timing.overheadMs - t.timing.hooksMs - t.timing.upstreamTokenMs,
+      ),
       c: "bg-teal-200",
     },
   ];

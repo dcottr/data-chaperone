@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "~/trpc/react";
-import { AddConnection } from "./_components/add-connection";
 import { Inspector } from "./_components/inspector";
 import { Misbehave } from "./_components/misbehave";
 import {
@@ -31,14 +30,7 @@ export default function ThirdpartyPage() {
   const [tab, setTab] = useState<"schedule" | "misbehave">("schedule");
   const [rows, setRows] = useState<ScheduleRow[]>([]);
   const [entries, setEntries] = useState<InspectorEntry[]>([]);
-  const [adding, setAdding] = useState(false);
   const nextId = useRef(0);
-  const removeConnection = api.thirdparty.deleteConnection.useMutation({
-    onSuccess: async () => {
-      setConnectionId(undefined);
-      await utils.thirdparty.connections.invalidate();
-    },
-  });
 
   const connection =
     connections.data?.find((c) => c.id === connectionId) ??
@@ -113,18 +105,6 @@ export default function ThirdpartyPage() {
 
   useEffect(() => load(), [load]);
 
-  const modal = adding && (
-    <AddConnection
-      users={users}
-      onClose={() => setAdding(false)}
-      onCreated={(id) => {
-        setAdding(false);
-        setConnectionId(id);
-        setSubject(undefined);
-      }}
-    />
-  );
-
   if (connections.isError || calendars.isError) {
     return (
       <Shell>
@@ -145,14 +125,9 @@ export default function ThirdpartyPage() {
   if (connections.data.length === 0) {
     return (
       <Shell>
-        <div className="space-y-3 p-6 text-stone-600">
-          <p>
-            No connections yet. Add one with a key file, or run{" "}
-            <code>pnpm db:seed</code> in apps/thirdparty.
-          </p>
-          <AddButton onClick={() => setAdding(true)} />
-        </div>
-        {modal}
+        <p className="p-6 text-stone-600">
+          No connections yet. Run <code>pnpm db:seed</code> in apps/thirdparty.
+        </p>
       </Shell>
     );
   }
@@ -179,21 +154,6 @@ export default function ThirdpartyPage() {
             ))}
           </div>
         </fieldset>
-        <div className="flex items-center gap-3 pb-1 text-sm">
-          <AddButton onClick={() => setAdding(true)} />
-          {connection && (
-            <button
-              onClick={() => {
-                if (window.confirm(`Remove connection "${connection.name}"?`)) {
-                  removeConnection.mutate({ id: connection.id });
-                }
-              }}
-              className="text-stone-500 hover:text-red-700"
-            >
-              Remove
-            </button>
-          )}
-        </div>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-stone-500">Acting as</span>
           <select
@@ -278,7 +238,6 @@ export default function ThirdpartyPage() {
           <Inspector entries={entries} onClear={() => setEntries([])} />
         </aside>
       </div>
-      {modal}
     </Shell>
   );
 }
@@ -311,17 +270,6 @@ function NavButton({
       className="rounded-md border border-stone-300 bg-white px-2 py-1 hover:bg-stone-100"
     >
       {children}
-    </button>
-  );
-}
-
-function AddButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="font-medium text-teal-700 hover:underline"
-    >
-      + Add connection
     </button>
   );
 }
