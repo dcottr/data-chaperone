@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { api } from "~/trpc/react";
+import { AddMcp } from "./add-mcp";
 
 const NAV = [
   { href: "/", label: "Overview" },
@@ -58,6 +59,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
           <div className="ml-auto flex items-center gap-4 text-sm text-stone-500">
+            <AddMcp />
             {links.data && (
               <>
                 <a

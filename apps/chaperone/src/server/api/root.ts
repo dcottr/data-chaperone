@@ -3,6 +3,7 @@ import {
   authRouter,
   clientsRouter,
   dashboardRouter,
+  mcpRouter,
   policyRouter,
 } from "~/server/api/routers/admin";
 import {
@@ -18,6 +19,7 @@ export const appRouter = createTRPCRouter({
   policy: policyRouter,
   clients: clientsRouter,
   alerts: alertsRouter,
+  mcp: mcpRouter,
 });
 
 export type AppRouter = typeof appRouter;

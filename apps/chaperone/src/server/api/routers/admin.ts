@@ -9,6 +9,7 @@ import {
 } from "~/server/chaperone/admin-auth";
 import { newKeyPair } from "~/server/chaperone/crypto";
 import { HOOKS } from "~/server/chaperone/hooks";
+import { issueMcpToken, McpAccessError } from "~/server/chaperone/mcp-access";
 import { invalidatePolicy, isRuleActive } from "~/server/chaperone/policy";
 import { computeStats } from "~/server/chaperone/stats";
 import {
@@ -394,6 +395,23 @@ export const clientsRouter = createTRPCRouter({
         .set({ status: input.status })
         .where(eq(chaperoneClient.id, input.id));
       return true;
+    }),
+});
+
+export const mcpRouter = createTRPCRouter({
+  /** Mints a 24h bearer token and the `claude mcp add` command that uses it. */
+  connect: adminProcedure
+    .input(z.object({ subject: z.string().email() }))
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await issueMcpToken({
+          subject: input.subject,
+          origin: origin(ctx.headers),
+        });
+      } catch (e) {
+        if (!(e instanceof McpAccessError)) throw e;
+        throw new TRPCError({ code: "FORBIDDEN", message: e.message });
+      }
     }),
 });
 
