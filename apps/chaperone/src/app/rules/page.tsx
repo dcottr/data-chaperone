@@ -476,7 +476,8 @@ function RuleEditor({
           <span className="ml-2 text-xs text-stone-400">
             {"{all|any: [...]}, {not: ...}, {path, op, value}"}. Paths:
             actor.email, client.name, op.name, op.calendarId, op.channel
-            (rest|mcp), op.tool, event.organizer.email,
+            (rest|mcp), op.tool, op.name = rules.save | rules.delete |
+            hooks.save | policy.read (MCP policy tools), event.organizer.email,
             event.attendees[*].email. <code>null</code> = always.
           </span>
           <textarea

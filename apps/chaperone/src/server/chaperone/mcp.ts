@@ -1,9 +1,16 @@
 import { authenticate, type AuthedClient } from "./client-auth";
 import { errors } from "./errors";
 import { listEvents } from "./events-list";
+import {
+  POLICY_OPS,
+  POLICY_TOOLS,
+  policyOpParams,
+  runPolicyTool,
+} from "./mcp-policy-tools";
 import { baseContext, PolicyError, runGate } from "./pipeline";
 import { loadPolicy } from "./policy";
 import { Trace } from "./trace";
+import type { HookContext } from "./hooks/types";
 
 /**
  * Chaperone's MCP server: Streamable HTTP at `POST /mcp`, JSON responses
@@ -49,6 +56,7 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
+  ...POLICY_TOOLS,
 ];
 const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
 
@@ -149,7 +157,9 @@ export async function handleMcp(req: Request): Promise<Response> {
           },
           instructions:
             "Read Hooli calendars through Hooli's data policy. Results may be scrubbed; " +
-            "a 'Not Found' can mean the calendar doesn't exist or is off-limits.",
+            "a 'Not Found' can mean the calendar doesn't exist or is off-limits. " +
+            "list_policy, save_rule, delete_rule and save_hook read and change that policy; " +
+            "every change is audited and may be refused by a rule.",
         }),
         "allowed",
       );
@@ -177,22 +187,21 @@ function mcpTrace(req: Request, operation: string) {
   return trace;
 }
 
-/** Request-phase hooks for MCP's own methods. Returns a response if denied. */
-async function gate(
+type GateResult =
+  | null
+  | { kind: "denied"; message: string; status: number }
+  | { kind: "error" };
+
+/** Request-phase hooks for an MCP method or tool. Null means go ahead. */
+async function checkGate(
   trace: Trace,
   auth: AuthedClient,
-  id: Id,
-  name: string,
-): Promise<Response | null> {
+  op: HookContext["op"],
+): Promise<GateResult> {
   const policy = await loadPolicy();
   trace.event.policyVersion = policy.version;
   const ctx = baseContext(
-    {
-      client: auth.client,
-      actor: { email: auth.subject },
-      op: { name, channel: "mcp", params: {} },
-      policy,
-    },
+    { client: auth.client, actor: { email: auth.subject }, op, policy },
     trace,
   );
   try {
@@ -201,12 +210,11 @@ async function gate(
     trace.event.denyRule = denial.by;
     trace.event.denyReason = denial.reason;
     const opaque = denial.disclosure === "opaque";
-    const status = opaque ? 404 : (denial.status ?? 403);
-    return trace.finish(
-      rpcError(id, -32001, opaque ? "Not Found" : denial.reason, { status }),
-      "denied",
-      status,
-    );
+    return {
+      kind: "denied",
+      message: opaque ? "Not Found" : denial.reason,
+      status: opaque ? 404 : (denial.status ?? 403),
+    };
   } catch (e) {
     if (!(e instanceof PolicyError)) throw e;
     trace.step({
@@ -215,12 +223,30 @@ async function gate(
       outcome: "error",
       detail: e.message,
     });
+    return { kind: "error" };
+  }
+}
+
+/** The gate for MCP's own methods; a denial is a JSON-RPC error. */
+async function gate(
+  trace: Trace,
+  auth: AuthedClient,
+  id: Id,
+  name: string,
+): Promise<Response | null> {
+  const g = await checkGate(trace, auth, { name, channel: "mcp", params: {} });
+  if (!g) return null;
+  if (g.kind === "error")
     return trace.finish(
       rpcError(id, -32603, "Chaperone could not evaluate its policy."),
       "error",
       500,
     );
-  }
+  return trace.finish(
+    rpcError(id, -32001, g.message, { status: g.status }),
+    "denied",
+    g.status,
+  );
 }
 
 const toolError = (text: string) => ({
@@ -245,6 +271,8 @@ async function toolsCall(
       "denied",
     );
   }
+
+  if (POLICY_OPS[name]) return policyCall(trace, auth, id, name, p.arguments);
 
   // list_events: the arguments become events.list query parameters and take
   // exactly the REST path, so unknown arguments are refused the same way.
@@ -349,4 +377,59 @@ export function handleServerCard(req: Request): Response {
     headers: { "access-control-allow-origin": "*" },
   });
   return trace.finish(res, "allowed");
+}
+
+/** list_policy, save_rule, delete_rule, save_hook: gated, then run. */
+async function policyCall(
+  trace: Trace,
+  auth: AuthedClient,
+  id: Id,
+  tool: string,
+  rawArgs: unknown,
+): Promise<Response> {
+  const args = isObj(rawArgs) ? rawArgs : {};
+  const params = policyOpParams(args);
+  trace.event.query = { tool, ...params };
+  const g = await checkGate(trace, auth, {
+    name: POLICY_OPS[tool]!,
+    channel: "mcp",
+    tool,
+    params,
+  });
+  if (g?.kind === "error")
+    return trace.finish(
+      rpcResult(id, toolError("Chaperone could not evaluate its policy.")),
+      "error",
+      500,
+    );
+  if (g)
+    return trace.finish(
+      rpcResult(
+        id,
+        toolError(
+          `${g.message} (HTTP ${g.status}, ${g.status === 404 ? "notFound" : "forbidden"})`,
+        ),
+      ),
+      "denied",
+      g.status,
+    );
+
+  const out = await runPolicyTool(trace, auth, tool, args);
+  if (out.isError) {
+    trace.event.denyRule = "chaperone:parameters";
+    trace.event.denyReason = String(out.result);
+  }
+  return trace.finish(
+    rpcResult(
+      id,
+      out.isError
+        ? toolError(String(out.result))
+        : {
+            content: [{ type: "text", text: JSON.stringify(out.result) }],
+            structuredContent: out.result,
+          },
+    ),
+    out.decision,
+    out.status,
+  );
 }

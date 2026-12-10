@@ -40,8 +40,9 @@ function Dialog({ onClose }: { onClose: () => void }) {
             </h2>
             <p className="text-stone-500">
               Chaperone is also an MCP server. Paste the command into a
-              terminal, then ask Claude about someone&apos;s calendar. Every
-              call shows up here, under the same rules as any other client.
+              terminal, then ask Claude about someone&apos;s calendar, or to
+              change Chaperone&apos;s rules. Every call shows up here, under the
+              same rules as any other client.
             </p>
           </div>
           <button

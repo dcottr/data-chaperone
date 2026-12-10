@@ -163,6 +163,27 @@ export const RULES: RuleSeed[] = [
     },
   },
   {
+    name: "Agents can't change rules over MCP (example, off)",
+    phase: "request",
+    enabled: false,
+    condition: {
+      all: [
+        { path: "op.channel", op: "eq", value: "mcp" },
+        {
+          path: "op.name",
+          op: "in",
+          value: ["rules.save", "rules.delete", "hooks.save"],
+        },
+      ],
+    },
+    action: {
+      type: "deny",
+      reason:
+        "AI agents may read Chaperone's rules but not change them. Ask a Hooli admin.",
+      disclosure: "explain",
+    },
+  },
+  {
     name: "Hide interview details (example, off)",
     phase: "event",
     enabled: false,

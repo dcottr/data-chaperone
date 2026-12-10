@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -8,9 +8,16 @@ import {
   sessionCookie,
 } from "~/server/chaperone/admin-auth";
 import { newKeyPair } from "~/server/chaperone/crypto";
-import { HOOKS } from "~/server/chaperone/hooks";
 import { issueMcpToken, McpAccessError } from "~/server/chaperone/mcp-access";
-import { invalidatePolicy, isRuleActive } from "~/server/chaperone/policy";
+import { invalidatePolicy } from "~/server/chaperone/policy";
+import {
+  deleteRule,
+  hookInput,
+  readPolicy,
+  ruleInput,
+  saveHook,
+  saveRule,
+} from "~/server/chaperone/policy-admin";
 import { computeStats } from "~/server/chaperone/stats";
 import {
   googleBaseUrl,
@@ -28,11 +35,9 @@ import {
   chaperoneAlert,
   chaperoneAdminUser,
   chaperoneClient,
-  chaperoneHookSetting,
   chaperoneRule,
   chaperoneSettings,
 } from "~/server/db/schema";
-import { actionSchema, conditionSchema } from "./rule-schema";
 
 function origin(headers: Headers) {
   const host =
@@ -123,62 +128,12 @@ export const dashboardRouter = createTRPCRouter({
 });
 
 export const policyRouter = createTRPCRouter({
-  get: adminProcedure.query(async ({ ctx }) => {
-    const db = ctx.getDb();
-    const [settings] = await db.select().from(chaperoneSettings);
-    const rules = await db
-      .select()
-      .from(chaperoneRule)
-      .orderBy(asc(chaperoneRule.priority));
-    const hookRows = await db.select().from(chaperoneHookSetting);
-    const hooks = HOOKS.map((h) => {
-      const s = hookRows.find((r) => r.hookId === h.id);
-      return {
-        id: h.id,
-        name: h.name,
-        description: h.description,
-        phases: (["token", "request", "event"] as const).filter((p) => h[p]),
-        enabled: s?.enabled ?? false,
-        priority: s?.priority ?? 100,
-        config: s?.config ?? h.defaultConfig,
-      };
-    }).sort((a, b) => a.priority - b.priority);
-    const pausedUntil =
-      settings?.rulesPausedUntil && settings.rulesPausedUntil > new Date()
-        ? settings.rulesPausedUntil
-        : null;
-    return {
-      version: settings?.policyVersion ?? 1,
-      publishedAt: settings?.publishedAt ?? null,
-      rulesPausedUntil: pausedUntil,
-      rules: rules.map((r) => ({ ...r, active: isRuleActive(r, pausedUntil) })),
-      hooks,
-    };
+  get: adminProcedure.query(() => readPolicy()),
+  saveRule: adminProcedure.input(ruleInput).mutation(async ({ input }) => {
+    if ((await saveRule(input)) === null)
+      throw new TRPCError({ code: "NOT_FOUND" });
+    return true;
   }),
-  saveRule: adminProcedure
-    .input(
-      z.object({
-        id: z.string().uuid().optional(),
-        name: z.string().min(1),
-        enabled: z.boolean(),
-        priority: z.number().int(),
-        phase: z.enum(["token", "request", "event"]),
-        condition: conditionSchema.nullable(),
-        action: actionSchema,
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      const db = ctx.getDb();
-      const values = { ...input, updatedAt: new Date() };
-      if (input.id)
-        await db
-          .update(chaperoneRule)
-          .set(values)
-          .where(eq(chaperoneRule.id, input.id));
-      else await db.insert(chaperoneRule).values(values);
-      invalidatePolicy();
-      return true;
-    }),
   toggleRule: adminProcedure
     .input(z.object({ id: z.string().uuid(), enabled: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
@@ -192,46 +147,14 @@ export const policyRouter = createTRPCRouter({
     }),
   deleteRule: adminProcedure
     .input(z.object({ id: z.string().uuid() }))
-    .mutation(async ({ ctx, input }) => {
-      await ctx
-        .getDb()
-        .delete(chaperoneRule)
-        .where(eq(chaperoneRule.id, input.id));
-      invalidatePolicy();
+    .mutation(async ({ input }) => {
+      await deleteRule(input.id);
       return true;
     }),
-  saveHook: adminProcedure
-    .input(
-      z.object({
-        id: z.string(),
-        enabled: z.boolean(),
-        priority: z.number().int(),
-        config: z.record(z.unknown()),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      if (!HOOKS.some((h) => h.id === input.id))
-        throw new TRPCError({ code: "NOT_FOUND" });
-      await ctx
-        .getDb()
-        .insert(chaperoneHookSetting)
-        .values({
-          hookId: input.id,
-          enabled: input.enabled,
-          priority: input.priority,
-          config: input.config,
-        })
-        .onConflictDoUpdate({
-          target: chaperoneHookSetting.hookId,
-          set: {
-            enabled: input.enabled,
-            priority: input.priority,
-            config: input.config,
-          },
-        });
-      invalidatePolicy();
-      return true;
-    }),
+  saveHook: adminProcedure.input(hookInput).mutation(async ({ input }) => {
+    if (!(await saveHook(input))) throw new TRPCError({ code: "NOT_FOUND" });
+    return true;
+  }),
   /** Pause an enabled rule, or switch on a disabled one, for a while. */
   overrideRule: adminProcedure
     .input(

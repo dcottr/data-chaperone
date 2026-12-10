@@ -70,6 +70,7 @@ export function context(
     params?: Record<string, string>;
     clientName?: string;
     channel?: "rest" | "mcp";
+    opName?: string;
   } = {},
 ): Omit<HookContext, "config"> & { recorded: Recorded } {
   const recorded: Recorded = { steps: [], notices: [] };
@@ -81,7 +82,7 @@ export function context(
     },
     actor: { email: over.actor ?? "alice@hooli.com" },
     op: {
-      name: "events.list",
+      name: over.opName ?? "events.list",
       channel: over.channel ?? "rest",
       calendarId: over.calendarId ?? over.actor ?? "alice@hooli.com",
       params: over.params ?? {},

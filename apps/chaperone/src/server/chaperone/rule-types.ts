@@ -13,6 +13,8 @@ export type Value = string | number | boolean | null | Value[];
  *               `op.channel` (`rest` or `mcp`) and, for MCP tool calls,
  *               `op.tool` (`list_events`). MCP's own methods run the
  *               request phase as `op.name` = `mcp.initialize`, `mcp.tools/list`.
+ *               The policy tools run it as `policy.read`, `rules.save`,
+ *               `rules.delete` and `hooks.save` (`op.params.id` is the rule or hook).
  * - `event.*`   the event, in `event`-phase rules (Google's field names)
  * - `body.*`    the request body on writes
  *

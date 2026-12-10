@@ -179,6 +179,45 @@ describe("seed policy: token and request gates", () => {
       null,
     );
   });
+
+  test("by default an agent can read and change rules over MCP", async () => {
+    for (const opName of ["policy.read", "rules.save", "hooks.save"]) {
+      const d = await runGate(
+        "request",
+        context(seeded(), { channel: "mcp", opName }),
+        trace(),
+      );
+      assert.equal(d, null, opName);
+    }
+  });
+
+  test("'Agents can't change rules over MCP' blocks writes, not reads", async () => {
+    const p = policy(
+      RULES.map((r) =>
+        rule({
+          name: r.name,
+          phase: r.phase,
+          condition: r.condition,
+          action: r.action,
+          active: r.name.startsWith("Agents can't") || (r.enabled ?? true),
+        }),
+      ),
+      HOOK_SETTINGS,
+    );
+    const gate = (opName: string, channel: "rest" | "mcp" = "mcp") =>
+      runGate("request", context(p, { channel, opName }), trace());
+    for (const opName of ["rules.save", "rules.delete", "hooks.save"]) {
+      const d = await gate(opName);
+      assert.equal(d?.disclosure, "explain", opName);
+      assert.match(
+        d?.reason ?? "",
+        /may read Chaperone's rules but not change/,
+      );
+    }
+    assert.equal(await gate("policy.read"), null);
+    assert.equal(await gate("events.list"), null);
+    assert.equal(await gate("rules.save", "rest"), null);
+  });
 });
 
 describe("seed policy: events", () => {

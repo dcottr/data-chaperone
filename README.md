@@ -20,17 +20,20 @@ third party  ──►  chaperone.hooli.com  ──►  googleapis.com
 
 Three separate apps, each deployed as its own Vercel project on its own domain, so the domain swap in the demo is real:
 
-| System | What it is |
-| ------ | ---------- |
+| System          | What it is                                                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Fake Google** | Calendar v3 and the OAuth token endpoint, with a control panel for seeded calendars, rooms, events and failure toggles |
-| **Chaperone** | The proxy, plus an admin dashboard for rules, hooks, traces, call volumes, cache and alerts |
-| **Third party** | A sample integrator (seeded as "Zynq") that calls Calendar through Chaperone or directly, for comparison |
+| **Chaperone**   | The proxy, plus an admin dashboard for rules, hooks, traces, call volumes, cache and alerts                            |
+| **Third party** | A sample integrator (seeded as "Zynq") that calls Calendar through Chaperone or directly, for comparison               |
 
 The first endpoint to be supported is `events.list`.
 
 ## MCP server
 
-Chaperone also speaks [MCP](https://modelcontextprotocol.io) at `POST /mcp` (Streamable HTTP, JSON responses), so an AI agent can read Hooli calendars under the same policy as any other client. One tool for now: `list_events` (`calendarId`, `timeMin`, `timeMax`, `maxResults`). It runs the exact code path of `GET .../events`, so the same rules deny, drop, scrub and pseudonymize.
+Chaperone also speaks [MCP](https://modelcontextprotocol.io) at `POST /mcp` (Streamable HTTP, JSON responses), so an AI agent can read Hooli calendars under the same policy as any other client, and manage that policy.
+
+- `list_events` (`calendarId`, `timeMin`, `timeMax`, `maxResults`) runs the exact code path of `GET .../events`, so the same rules deny, drop, scrub and pseudonymize.
+- `list_policy`, `save_rule`, `delete_rule` and `save_hook` read and change rules and hooks with the same code the Rules page uses. `save_rule` and `save_hook` change only the fields given (`{id, enabled: false}` switches a rule off). Hooks are built in, so they can be switched on or off and configured but not added. Each call first runs the request-phase rules as `op.name` = `policy.read`, `rules.save`, `rules.delete` or `hooks.save`. Every change raises an alert saying who changed what. The seed ships "Agents can't change rules over MCP (example, off)": switch it on and agents can still read the policy but not change it, including that rule itself.
 
 Discovery: `GET /.well-known/mcp/server-card.json` is public and describes the endpoint, the auth (bearer token from `/token`) and the tools. The dashboard links to it from the Chaperone box ("Also an MCP server ↗"). Fetching it is traced as `mcp.server-card`.
 
@@ -86,10 +89,10 @@ pnpm dev
 
 Each app is its own Vercel project, with its root directory set to its folder:
 
-| App | Vercel project | Production |
-| --- | -------------- | ---------- |
-| Chaperone | `data-chaperone` | https://data-chaperone.vercel.app |
-| Fake Google | `data-chaperone-google` | https://data-chaperone-google.vercel.app |
+| App         | Vercel project              | Production                                   |
+| ----------- | --------------------------- | -------------------------------------------- |
+| Chaperone   | `data-chaperone`            | https://data-chaperone.vercel.app            |
+| Fake Google | `data-chaperone-google`     | https://data-chaperone-google.vercel.app     |
 | Third party | `data-chaperone-thirdparty` | https://data-chaperone-thirdparty.vercel.app |
 
 - Merging to `main` deploys all three to production, and every branch gets previews.
