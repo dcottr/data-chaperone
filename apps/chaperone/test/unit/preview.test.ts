@@ -59,7 +59,7 @@ describe("previewGates", () => {
     assert.ok(r.denied);
     assert.equal(r.denied.phase, "request");
     assert.equal(r.denied.by, "Exec calendars are off-limits");
-    assert.equal(r.denied.disclosure, "opaque");
+    assert.equal(r.denied.disclosure, "explain");
   });
 
   test("with both rules off, the CEO's calendar is readable", async () => {

@@ -8,7 +8,11 @@ const HOOK_TIMEOUT_MS = 100;
 
 export class PolicyError extends Error {}
 
-export type Denial = Extract<Verdict, { type: "deny" }> & { by: string };
+/** A deny verdict, with the hook that gave it (`by` is its id). */
+export type Denial = Extract<Verdict, { type: "deny" }> & {
+  by: string;
+  hookName: string;
+};
 
 /** Enabled hooks for a phase, in priority order (lower first). */
 function hooksFor(policy: PolicyState, phase: Phase, hooks: Hook[]) {
@@ -91,7 +95,7 @@ export async function runGate(
       );
       if (verdict.type === "deny") {
         trace.step({ kind: "hook", ref: hook.id, outcome: "deny" });
-        return { ...verdict, by: hook.id };
+        return { ...verdict, by: hook.id, hookName: hook.name };
       }
       if (verdict.type === "allow") {
         trace.step({ kind: "hook", ref: hook.id, outcome: "allow" });
@@ -127,7 +131,10 @@ export async function runEvent(
       if (verdict.type === "allow") break;
       if (verdict.type === "drop") return { type: "drop" };
       if (verdict.type === "deny")
-        return { type: "deny", denial: { ...verdict, by: hook.id } };
+        return {
+          type: "deny",
+          denial: { ...verdict, by: hook.id, hookName: hook.name },
+        };
       if (verdict.type === "transform") {
         current = verdict.value;
         modified = true;

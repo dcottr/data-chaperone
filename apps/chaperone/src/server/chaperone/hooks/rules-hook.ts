@@ -76,6 +76,7 @@ function decide(ctx: HookContext, phase: "token" | "request"): Decision {
         verdict: {
           type: "deny",
           reason: action.reason,
+          rule: rule.name,
           disclosure: action.disclosure,
         },
         ruleName: rule.name,
@@ -174,6 +175,7 @@ function evaluateEvent(
       return {
         type: "deny",
         reason: action.reason,
+        rule: rule.name,
         disclosure: action.disclosure,
       };
     }

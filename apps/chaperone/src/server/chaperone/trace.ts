@@ -37,10 +37,19 @@ export type TraceEvent = {
   denyReason: string | null;
   timing: {
     totalMs: number;
+    /** Waiting on Google's Calendar API: every attempt, retries included. */
     upstreamMs: number;
+    /**
+     * Chaperone fetching its own Google token for the subject (cache misses
+     * only). A hop a direct client wouldn't make here, so it is part of
+     * `overheadMs`, not Google time.
+     */
     upstreamTokenMs: number;
     hooksMs: number;
-    /** Time Chaperone added: total minus time spent waiting on Google. */
+    /**
+     * Time Chaperone added: total minus time waiting on Google's Calendar
+     * API. Includes hooks, auth, policy loading and the upstream token fetch.
+     */
     overheadMs: number;
   };
   upstreamCalls: number;
@@ -140,9 +149,7 @@ export class Trace {
       upstreamMs: round(this.upstreamMs),
       upstreamTokenMs: round(this.upstreamTokenMs),
       hooksMs: round(this.hooksMs),
-      overheadMs: round(
-        Math.max(0, totalMs - this.upstreamMs - this.upstreamTokenMs),
-      ),
+      overheadMs: overheadMs(totalMs, this.upstreamMs),
     };
     const event: TraceEvent = {
       ...this.event,
@@ -179,6 +186,8 @@ export class Trace {
         `in=${event.itemsIn}; out=${event.itemsOut}; modified=${event.itemsModified}; dropped=${event.itemsDropped}`,
       );
     }
+    // `chaperone` is the overhead and already contains `hooks` and
+    // `upstream-token`; those two are shown for the breakdown.
     headers.set(
       "server-timing",
       [
@@ -193,6 +202,14 @@ export class Trace {
 }
 
 const round = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * What Chaperone added to a request: everything but the Calendar API round
+ * trips a direct client would also have made. Chaperone's own token fetch
+ * to Google is an extra hop, so it stays in.
+ */
+export const overheadMs = (totalMs: number, upstreamMs: number) =>
+  round(Math.max(0, totalMs - upstreamMs));
 
 /**
  * The trace sink. Every trace is written as one JSON log line (picked up by

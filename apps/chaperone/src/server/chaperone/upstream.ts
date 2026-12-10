@@ -75,26 +75,34 @@ async function fetchToken(subject: string, trace: Trace): Promise<string> {
     key.private_key,
     key.private_key_id,
   );
+  // Timed through the body read, and even when the fetch fails, so a slow or
+  // unreachable token endpoint never shows up as unexplained Chaperone time.
   const started = performance.now();
-  const res = await fetch(key.token_uri, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion,
-    }),
-  });
-  trace.upstreamTokenMs += performance.now() - started;
   trace.event.upstreamCalls++;
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(key.token_uri, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+    });
+    text = await res.text();
+  } finally {
+    trace.upstreamTokenMs += performance.now() - started;
+  }
   if (!res.ok) {
     trace.step({
       kind: "upstream",
       ref: "token",
       outcome: `http ${res.status}`,
     });
-    throw new UpstreamError(res.status, await res.text());
+    throw new UpstreamError(res.status, text);
   }
-  const body = (await res.json()) as {
+  const body = JSON.parse(text) as {
     access_token: string;
     expires_in: number;
   };
@@ -191,19 +199,26 @@ export async function upstreamGet(
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await upstreamToken(subject, trace);
+    // Every attempt counts (a 401 retry is two round trips to Google), timed
+    // through the body read and even when the fetch throws.
     const started = performance.now();
-    const res = await fetch(url, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    trace.upstreamMs += performance.now() - started;
     trace.event.upstreamCalls++;
+    let res: Response;
+    let text: string;
+    try {
+      res = await fetch(url, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      text = await res.text();
+    } finally {
+      trace.upstreamMs += performance.now() - started;
+    }
     // A rejected token (e.g. Google was reseeded) gets one fresh retry.
     if (res.status === 401 && attempt === 0) {
       tokens.delete(subject);
       continue;
     }
     const contentType = res.headers.get("content-type") ?? "application/json";
-    const text = await res.text();
     let body: unknown = text;
     try {
       body = JSON.parse(text);

@@ -48,6 +48,8 @@ export type Verdict =
   | {
       type: "deny";
       reason: string;
+      /** The rule that denied, when a rule did (the rules hook sets it). */
+      rule?: string;
       disclosure?: "explain" | "opaque";
       status?: number;
       googleReason?: string;

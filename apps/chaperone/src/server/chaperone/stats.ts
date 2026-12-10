@@ -1,12 +1,27 @@
 import type { TraceEvent } from "./trace";
 
-const percentile = (values: number[], p: number) => {
+/** Nearest-rank percentile: the smallest value with p% of samples at or below it. */
+export const percentile = (values: number[], p: number) => {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[
-    Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))
-  ]!;
+  const rank = Math.ceil((p / 100) * sorted.length);
+  return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))]!;
 };
+
+/**
+ * Requests Chaperone actually proxied: it got as far as reading Google's
+ * data (from Google or its response cache). Overhead percentiles are taken
+ * over these only. Requests refused before that point (bad credentials,
+ * request-phase rules, unsupported operations), MCP handshakes and the
+ * token endpoint never had a Google call to add latency to, and their
+ * near-zero times would pull the percentiles down.
+ */
+export const proxied = (t: TraceEvent) =>
+  t.operation !== "token" && t.cacheHits + t.cacheMisses > 0;
+
+/** Token grants Chaperone issued (the hop that replaces Google's /token). */
+export const tokenGrant = (t: TraceEvent) =>
+  t.operation === "token" && t.decision === "allowed";
 
 export type Bucket = {
   t: number;
@@ -38,7 +53,7 @@ export function computeStats(traces: readonly TraceEvent[], windowMin: number) {
     const ts = byBucket.get(b) ?? [];
     const count = (d: TraceEvent["decision"]) =>
       ts.filter((t) => t.decision === d).length;
-    const overhead = ts.map((t) => t.timing.overheadMs);
+    const overhead = ts.filter(proxied).map((t) => t.timing.overheadMs);
     const upstream = ts
       .filter((t) => t.timing.upstreamMs > 0)
       .map((t) => t.timing.upstreamMs);
@@ -53,6 +68,14 @@ export function computeStats(traces: readonly TraceEvent[], windowMin: number) {
       upstreamP50: percentile(upstream, 50),
     });
   }
+
+  const proxiedOverhead = recent
+    .filter(proxied)
+    .map((t) => t.timing.overheadMs);
+  const upstreamToken = recent
+    .filter((t) => t.timing.upstreamTokenMs > 0)
+    .map((t) => t.timing.upstreamTokenMs);
+  const tokenEndpoint = recent.filter(tokenGrant).map((t) => t.timing.totalMs);
 
   const hits = recent.reduce((n, t) => n + t.cacheHits, 0);
   const misses = recent.reduce((n, t) => n + t.cacheMisses, 0);
@@ -132,20 +155,29 @@ export function computeStats(traces: readonly TraceEvent[], windowMin: number) {
       denied: recent.filter((t) => t.decision === "denied").length,
       modified: recent.filter((t) => t.decision === "modified").length,
       errors: recent.filter((t) => t.decision === "error").length,
-      overheadP50: percentile(
-        recent.map((t) => t.timing.overheadMs),
-        50,
-      ),
-      overheadP95: percentile(
-        recent.map((t) => t.timing.overheadMs),
-        95,
-      ),
+      // What Chaperone added to proxied requests, including its own token
+      // fetch to Google; only Calendar API round trips are excluded.
+      overheadP50: percentile(proxiedOverhead, 50),
+      overheadP95: percentile(proxiedOverhead, 95),
+      /** How many requests the overhead percentiles are over. */
+      overheadSample: proxiedOverhead.length,
+      /** Calendar API round trips, for requests that went to Google. */
       upstreamP50: percentile(
         recent
           .filter((t) => t.timing.upstreamMs > 0)
           .map((t) => t.timing.upstreamMs),
         50,
       ),
+      /** Chaperone's own Google token fetches (already inside overhead). */
+      upstreamTokenP50: percentile(upstreamToken, 50),
+      upstreamTokenFetches: upstreamToken.length,
+      /**
+       * Chaperone's /token endpoint, which clients call instead of Google's.
+       * A separate request, so not in the overhead figures above.
+       */
+      tokenEndpointP50: percentile(tokenEndpoint, 50),
+      tokenEndpointP95: percentile(tokenEndpoint, 95),
+      tokenGrants: tokenEndpoint.length,
       cacheHitRate: hits + misses ? hits / (hits + misses) : null,
       upstreamCalls: recent.reduce((n, t) => n + t.upstreamCalls, 0),
       itemsIn,
