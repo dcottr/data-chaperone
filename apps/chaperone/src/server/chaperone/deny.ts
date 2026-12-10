@@ -14,7 +14,7 @@ export function denialMessage(denial: Denial): string {
 
 /** Turns a denial into the response its rule chose to disclose. */
 export function denialResponse(denial: Denial, trace: Trace): Response {
-  trace.event.denyRule = denial.by;
+  trace.event.denyRule = denial.rule ?? denial.by;
   trace.event.denyReason = denial.reason;
   if (denial.disclosure === "opaque") return errors.notFound();
   const message = denialMessage(denial);

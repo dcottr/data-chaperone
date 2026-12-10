@@ -188,7 +188,7 @@ async function checkGate(
   try {
     const denial = await runGate("request", ctx, trace);
     if (!denial) return null;
-    trace.event.denyRule = denial.by;
+    trace.event.denyRule = denial.rule ?? denial.by;
     trace.event.denyReason = denial.reason;
     const opaque = denial.disclosure === "opaque";
     return {
